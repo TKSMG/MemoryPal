@@ -9,7 +9,8 @@ import { normalizeSpace, parsePromptAnswerLines, PromptAnswer } from './text';
 export const DEFAULT_START = 5;
 const DEFAULT_PROMPT = /^Study bit \d+$/;
 
-export type PathItem = PromptAnswer;
+/** One thing to recall; cards bring their memory hook along. */
+export type PathItem = PromptAnswer & { hook?: string };
 /** A round: its label ("5-4-3") and the item indexes from 0, in recall order. */
 export type PathStep = [string, number[]];
 
@@ -50,13 +51,17 @@ export function itemsFromText(raw: string | null | undefined): PathItem[] {
   return items;
 }
 
-/** Cards as path items: the question is the prompt, the answer is what to recall. */
-export function itemsFromCards(cards: { front: string; back: string }[]): PathItem[] {
+/** Cards as path items: the question is the prompt, the answer is what to recall. A card's memory hook comes along. */
+export function itemsFromCards(cards: { front: string; back: string; association?: string }[]): PathItem[] {
   const items: PathItem[] = [];
   for (const card of cards) {
     const prompt = normalizeSpace(String(card.front ?? ''));
     const answer = normalizeSpace(String(card.back ?? ''));
-    if (answer) items.push({ prompt: prompt || `Item ${items.length + 1}`, answer });
+    if (!answer) continue;
+    const item: PathItem = { prompt: prompt || `Item ${items.length + 1}`, answer };
+    const hook = normalizeSpace(String(card.association ?? ''));
+    if (hook) item.hook = hook;
+    items.push(item);
   }
   return items;
 }

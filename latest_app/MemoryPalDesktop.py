@@ -2702,19 +2702,23 @@ class MemoryPalApp(tk.Tk):
     # The rail holds five destinations, like the phone's tabs. Every other
     # page lives inside one of them (and stays reachable through the page
     # finder and Back). Today and Progress are existing pages; Study, Create
-    # and Practice are hub pages listing what they hold.
+    # and Brain training are hub pages listing what they hold. The app has
+    # two halves: Study is for learning your own material (review, memory
+    # techniques, the repetition path, quizzes), Brain training keeps memory
+    # sharp in general (puzzles, everyday memory). The Brain training hub's
+    # key stays "practice" so saved page state and plan steps still find it.
     HUBS = (
         ("dashboard", "Today", "Td"),
         ("study", "Study", "St"),
         ("create", "Create", "Cr"),
-        ("practice", "Practice", "Pr"),
+        ("practice", "Brain training", "Bt"),
         ("stats", "Progress", "Pg"),
     )
     HUB_PAGES = {
         "dashboard": ("plan",),
-        "study": ("review", "talkback", "quiz"),
+        "study": ("review", "talkback", "quiz", "tools", "shuffle"),
         "create": ("capture", "decks", "library"),
-        "practice": ("tools", "shuffle", "games", "elder"),
+        "practice": ("games", "elder"),
         "stats": (),
     }
 
@@ -4820,26 +4824,26 @@ class MemoryPalApp(tk.Tk):
             "library": "Search, filter, import, export, and review saved material.",
             "feedback": "Rate the app, report a problem, or suggest an idea.",
             "settings": "Personalize appearance, profiles, storage, backups, and focus behavior.",
-            "study": "Every way to practice your cards: due review, weak and new cards, talk-back and quizzes.",
+            "study": "Learn your own material: review on schedule, memory techniques, the repetition path, quizzes and talk-back.",
             "create": "Make sets, add cards, and find any card or saved notes.",
-            "practice": "Memory techniques, short recall puzzles and everyday memory support.",
+            "practice": "Keep your memory sharp: short puzzles for memory and attention, and gentle everyday memory practice.",
         }.get(key, "")
 
     def page_titles(self):
         """(section, title) shown above each page."""
         return {
             "dashboard": ("Today", "Today"),
-            "elder": ("Practice", "Everyday Memory"), "decks": ("Create", "Sets"),
+            "elder": ("Brain training", "Everyday Memory"), "decks": ("Create", "Sets"),
             "plan": ("Today", "Study plan"), "stats": ("Progress", "Progress"),
             "capture": ("Create", "New set"), "review": ("Study", "Review"),
             "quiz": ("Study", "Quick quiz"), "talkback": ("Study", "Talk-back study"),
-            "tools": ("Practice", "Memory techniques"), "shuffle": ("Practice", "Repetition path"),
-            "games": ("Practice", "Puzzles"), "library": ("Create", "Library"),
+            "tools": ("Study", "Memory techniques"), "shuffle": ("Study", "Repetition path"),
+            "games": ("Brain training", "Puzzles"), "library": ("Create", "Library"),
             "settings": ("Personalize", "Settings"),
             "welcome": ("Welcome", "Let's set things up"),
             "signin": ("Welcome", "Sign in"),
             "study": ("Study", "Study"), "create": ("Create", "Create"),
-            "practice": ("Practice", "Practice"),
+            "practice": ("Brain training", "Brain training"),
             "ainotes": ("Create", "AI notes"),
         }
 
@@ -4866,7 +4870,7 @@ class MemoryPalApp(tk.Tk):
 
     def _show_view_now(self, view):
         # The small line above each title names the part of the app the page
-        # belongs to (Today, Study, Create, Practice, Progress), so people can
+        # belongs to (Today, Study, Create, Brain training, Progress), so people can
         # tell where they are without reading the rail.
         titles = self.page_titles()
         self.stop_talkback()
@@ -7945,10 +7949,12 @@ class MemoryPalApp(tk.Tk):
         tk.Label(parent, text=text, bg=COLORS["bg"], fg=COLORS["ink"], font=self.font("Segoe UI Semibold", 16), anchor="w").pack(fill="x", padx=(0, 8), pady=(top, self.px(10)))
 
     def view_study(self):
-        """Study, laid out as on the phone: what's due and one Start button,
-        then every other way through the cards as a list. Weak and new cards
-        are Review modes rather than pages of their own (they used to be the
-        Focus and Test Lab pages, which repeated Review)."""
+        """Study, the half of the app for learning your own material, laid
+        out as on the phone: what's due and one Start button, then the ways
+        through the cards in the order they work together. Recall on a
+        schedule, give hard things a hook and drill them, test yourself in
+        new ways, and let a plan put it on the calendar. Weak and new cards
+        are Review modes rather than pages of their own."""
         page = ScrollFrame(self.view_host)
         page.pack(fill="both", expand=True)
         store = self.store
@@ -7973,17 +7979,49 @@ class MemoryPalApp(tk.Tk):
         def count(number):
             return str(number) if number else ""
 
-        self.hub_heading(page.inner, "More ways to practice")
-        rows = [
-            ("focus", "Quick 10", "Due cards first, then shaky ones. About five minutes.", "", self.quick_session),
-            ("testing", self.plain("Weak cards", "Cards to practice more"), "Cards you have missed, found hard or not studied yet, hardest first.", count(weak), lambda: self.start_review("weak")),
-            ("capture", "New cards", "Cards you haven't studied yet, up to 20.", count(fresh), lambda: self.start_review("new")),
-            ("talkback", "Talk-back study", self.nav_hint("talkback"), self.hub_page_note("talkback"), lambda: self.show_view("talkback")),
-            ("quiz", "Quick quiz", self.nav_hint("quiz"), "", lambda: self.show_view("quiz")),
-            ("plan", "Study plan", "Your time and goal become steps for each day.", "", lambda: self.show_view("plan")),
+        groups = [
+            ("Recall on schedule", "Answering from memory before you look builds recall far better than rereading. A miss still helps: the card simply comes back sooner.", [
+                ("focus", "Quick 10", "Due cards first, then shaky ones. About five minutes.", "", self.quick_session),
+                ("testing", self.plain("Weak cards", "Cards to practice more"), "Cards you have missed, found hard or not studied yet, hardest first.", count(weak), lambda: self.start_review("weak")),
+                ("capture", "New cards", "Cards you haven't studied yet, up to 20.", count(fresh), lambda: self.start_review("new")),
+            ]),
+            ("Make it stick", "Hooks you save show up on the cards when you review them, and your study plan learns which kind works best for you.", [
+                ("tools", "Memory techniques", "Acronyms, stories, peg lists, memory palaces, chunk maps and link chains.", "", lambda: self.show_view("tools")),
+                ("shuffle", "Repetition path", self.nav_hint("shuffle"), "", lambda: self.open_repetition()),
+            ]),
+            ("Test yourself", "", [
+                ("quiz", "Quick quiz", self.nav_hint("quiz"), "", lambda: self.show_view("quiz")),
+                ("talkback", "Talk-back study", self.nav_hint("talkback"), self.hub_page_note("talkback"), lambda: self.show_view("talkback")),
+            ]),
+            ("Plan it", "", [
+                ("plan", "Study plan", "Your time and goal become steps for each day, using all of the above.", "", lambda: self.show_view("plan")),
+            ]),
         ]
-        self.link_list(page.inner, rows).pack(fill="x", padx=(0, 8))
-        tk.Label(page.inner, text="Answering from memory before you look builds recall far better than rereading. A miss still helps: the card simply comes back sooner.", bg=COLORS["bg"], fg=COLORS["muted"], font=self.font("Segoe UI", 10), anchor="w", justify="left", wraplength=self.px(900)).pack(fill="x", padx=(self.px(6), 8), pady=(self.px(10), 0))
+        for index, (heading, footer, rows) in enumerate(groups):
+            self.hub_heading(page.inner, heading, top=self.px(22) if index else 0)
+            self.link_list(page.inner, rows).pack(fill="x", padx=(0, 8))
+            if footer:
+                self.hub_footer(page.inner, footer)
+        self.hub_heading(page.inner, "Why these work", top=self.px(22))
+        self.hub_science(page.inner, [
+            ("Spaced practice", "Reviewing just as something starts to fade makes it last much longer than cramming."),
+            ("Retrieval practice", "Trying to recall, especially when it is hard, is what builds memory."),
+            ("Elaboration", "Ask why and how. Linking a fact to what you know gives it more hooks."),
+            ("Dual coding", "Pair words with a picture or a sound (in Edit card) for a second route back."),
+        ])
+
+    def hub_footer(self, parent, text):
+        """A quiet line under a hub list, as the phone's list footers."""
+        tk.Label(parent, text=text, bg=COLORS["bg"], fg=COLORS["muted"], font=self.font("Segoe UI", 10), anchor="w", justify="left", wraplength=self.px(900)).pack(fill="x", padx=(self.px(6), 8), pady=(self.px(10), 0))
+
+    def hub_science(self, parent, notes):
+        """Short "why this works" notes on one panel."""
+        panel = tk.Frame(parent, bg=COLORS["surface"], padx=self.px(20), pady=self.px(14), bd=0, highlightthickness=0)
+        self.round_tk_panel(panel)
+        panel.pack(fill="x", padx=(0, 8))
+        for index, (title, body) in enumerate(notes):
+            tk.Label(panel, text=title, bg=COLORS["surface"], fg=COLORS["ink"], font=self.font("Segoe UI Semibold", 12), anchor="w").pack(fill="x", pady=(self.px(10) if index else 0, 0))
+            tk.Label(panel, text=body, bg=COLORS["surface"], fg=COLORS["muted"], font=self.font("Segoe UI", 11), anchor="w", justify="left", wraplength=self.px(900)).pack(fill="x")
 
     def view_create(self):
         """Create, as on the phone: the ways to add cards first, then where
@@ -8006,29 +8044,71 @@ class MemoryPalApp(tk.Tk):
         rows = [(key, self.page_titles()[key][1], self.nav_hint(key), self.hub_page_note(key), lambda view=key: self.show_view(view)) for key in ("decks", "library")]
         self.link_list(page.inner, rows).pack(fill="x", padx=(0, 8))
 
+    # What each group of puzzles works on, in plain words (as on the phone).
+    PUZZLE_SKILL_GROUPS = (
+        ("memory", "Short-term memory", "Holding a few things in mind at once, the way you keep a phone number until you dial it."),
+        ("everyday", "Everyday memory", "Names, where things are and what you just read: the memory most people notice slipping first."),
+        ("attention", "Attention", "Noticing and keeping track. Good attention is the first step of remembering anything."),
+        ("thinking", "Thinking and order", "Putting things in groups and in order, which makes them easier to find again later."),
+    )
+
     def view_practice(self):
-        """Practice, as on the phone: memory techniques and puzzles, with
-        Everyday Memory first for the people it is made for."""
+        """Brain training, the half of the app for keeping memory sharp in
+        general, apart from any one subject: today's puzzles, every puzzle
+        grouped by what it trains, and calm everyday-memory practice. The
+        same page as the phone's Train tab."""
         page = ScrollFrame(self.view_host)
         page.pack(fill="both", expand=True)
-        keys = ["tools", "shuffle", "games", "elder"]
-        if self.store.onboarding.get("persona") in ("everyday", "caregiver"):
-            keys = ["elder", "games", "tools", "shuffle"]
-        rows = [(key, self.page_titles()[key][1], self.nav_hint(key), "", lambda view=key: self.show_view(view)) for key in keys]
-        self.link_list(page.inner, rows).pack(fill="x", padx=(0, 8))
-        self.hub_heading(page.inner, "Why these work", top=self.px(22))
-        science = [
-            ("Spaced practice", "Reviewing just as something starts to fade makes it last much longer than cramming."),
-            ("Retrieval practice", "Trying to recall, especially when it is hard, is what builds memory."),
-            ("Elaboration", "Ask why and how. Linking a fact to what you know gives it more hooks."),
-            ("Dual coding", "Pair words with a picture or a sound (in Edit card) for a second route back."),
-        ]
-        panel = tk.Frame(page.inner, bg=COLORS["surface"], padx=self.px(20), pady=self.px(14), bd=0, highlightthickness=0)
-        self.round_tk_panel(panel)
-        panel.pack(fill="x", padx=(0, 8))
-        for index, (title, body) in enumerate(science):
-            tk.Label(panel, text=title, bg=COLORS["surface"], fg=COLORS["ink"], font=self.font("Segoe UI Semibold", 12), anchor="w").pack(fill="x", pady=(self.px(10) if index else 0, 0))
-            tk.Label(panel, text=body, bg=COLORS["surface"], fg=COLORS["muted"], font=self.font("Segoe UI", 11), anchor="w", justify="left", wraplength=self.px(900)).pack(fill="x")
+        everyday = self.puzzle_everyday()
+        results = self.puzzle_results()
+        today = today_iso()
+        mix = puzzles.todays_puzzles(results, today, everyday)
+
+        bg = COLORS["hero"]
+        hero = tk.Frame(page.inner, bg=bg, padx=self.px(26), pady=self.px(22), bd=0, highlightthickness=0)
+        self.round_tk_panel(hero)
+        hero.pack(fill="x", padx=(0, 8), pady=(0, self.px(22)))
+        self.hero_eyebrow(hero, "About 5 minutes", bg, dot=True).pack(fill="x", pady=(0, self.px(4)))
+        tk.Label(hero, text="Today's puzzles", bg=bg, fg=COLORS["hero_ink"], font=self.font("Segoe UI Bold", 22), anchor="w").pack(fill="x")
+        line = " · ".join(puzzles.puzzle(kind)["title"] for kind in mix) + "\n" + puzzles.streak_text(results, today)
+        tk.Label(hero, text=line, bg=bg, fg=COLORS["hero_muted"], font=self.font("Segoe UI", 12), anchor="w", justify="left", wraplength=self.px(900)).pack(fill="x", pady=(self.px(4), self.px(16)))
+        self.hero_button(hero, "Start today's puzzles", lambda: self.open_puzzle("daily")).pack(anchor="w")
+
+        groups = list(self.PUZZLE_SKILL_GROUPS)
+        if everyday:
+            # People who came for everyday memory see those puzzles first.
+            groups.insert(0, groups.pop(1))
+        for skill, heading, footer in groups:
+            rows = []
+            for info in puzzles.PUZZLES:
+                if info["skill"] != skill:
+                    continue
+                kind = info["kind"]
+                saved = results["kinds"].get(kind)
+                rows.append((self.PUZZLE_ICONS.get(kind, "games"), info["title"], info["body"], f"Level {saved['level']}" if saved else "", lambda k=kind: self.open_puzzle(k)))
+            self.hub_heading(page.inner, heading, top=self.px(22) if skill != groups[0][0] else 0)
+            self.link_list(page.inner, rows).pack(fill="x", padx=(0, 8))
+            self.hub_footer(page.inner, footer)
+
+        if self.store.decks():
+            # A bridge to the Study half: the same puzzles, built from a set.
+            self.hub_heading(page.inner, "With your own cards", top=self.px(22))
+            self.link_list(page.inner, [
+                ("games", "Puzzles from a set", "Pair recall, word recall, what's missing and more, using one of your sets' answers.", "", lambda: self.show_view("games")),
+            ]).pack(fill="x", padx=(0, 8))
+        gentle = len([card for card in self.store.due_cards() if card.deck == "Everyday Memory"])
+        self.hub_heading(page.inner, "Remember your day", top=self.px(22))
+        self.link_list(page.inner, [
+            ("elder", "Everyday Memory", "Cards for people, routines, places and reminders, with a starter set.", "", lambda: self.show_view("elder")),
+            ("review", "Gentle review", "People, routines and places, a few at a time.", str(gentle) if gentle else "", lambda: self.start_review("gentle", "")),
+        ]).pack(fill="x", padx=(0, 8))
+        self.hub_footer(page.inner, "Practiced gently at a calm pace. Good to set up together with family or a carer.")
+        self.hub_heading(page.inner, "Why these help", top=self.px(22))
+        self.hub_science(page.inner, [
+            ("Little and often", "A few minutes most days does more than a long session once a week."),
+            ("Just hard enough", "Each puzzle gets harder when you do well and easier when you miss, so it stays a stretch without being a strain."),
+            ("Strategies carry over", "The tips in each puzzle, like grouping numbers or picturing a scene, work on real shopping lists and names too."),
+        ])
 
     def icon_badge(self, parent, icon, size=40, tone=None):
         """A page symbol on a soft tile in that page's tone."""
@@ -9403,18 +9483,7 @@ class MemoryPalApp(tk.Tk):
         if view == "games" and step.get("puzzle_kind") in (["daily"] + puzzles.KINDS):
             # Open the Puzzles page straight into the step's game: today's mix,
             # or one puzzle made from the step's set.
-            kind = step["puzzle_kind"]
-            self.puzzle_deck = step.get("deck") if step.get("deck") in self.store.decks() else "All my sets"
-            self.show_view("games")
-
-            def start():
-                if getattr(self, "puzzle_host", None) is None or not self.puzzle_host.winfo_exists():
-                    return
-                if kind == "daily":
-                    self.start_puzzles(puzzles.todays_puzzles(self.puzzle_results(), today_iso(), self.puzzle_everyday()), daily=True)
-                else:
-                    self.start_puzzles([kind])
-            self.after_idle(start)
+            self.open_puzzle(step["puzzle_kind"], step.get("deck"))
             return
         if view == "notes":
             capture = self.store.find_capture(step.get("capture_id", ""))
@@ -12274,6 +12343,24 @@ class MemoryPalApp(tk.Tk):
             self.render_repetition_rounds(page.inner, path)
             return
 
+        done = draft.get("done")
+        if done:
+            # The drill warms the list up; the schedule is what makes it last.
+            draft.pop("done", None)
+            rounds, deck = done.get("rounds", 0), done.get("deck")
+            due = len(self.store.due_cards(deck)) if deck else len(self.store.due_cards())
+            summary = self.card(page.inner, "AltCard.TFrame")
+            summary.pack(fill="x", padx=(0, 8), pady=(0, self.px(16)))
+            ttk.Label(summary, text=f"Path done: {rounds} round{'s' if rounds != 1 else ''}", style="AltCard.TLabel", font=self.font("Segoe UI Semibold", 14)).pack(anchor="w")
+            if due:
+                where = f" in {deck}" if deck else ""
+                line = f"{due} card{' is' if due == 1 else 's are'} due{where}. Recall them now while the order is fresh, and the schedule brings them back before they fade."
+                buttons = [("Review the due cards", lambda: self.start_review("due", deck or ""), "Primary.TButton")]
+            else:
+                line = "Nothing is due right now. A quick quiz mixes the order up, which checks you know each one on its own."
+                buttons = [("Take a quick quiz", lambda: self.show_view("quiz"), "TButton")]
+            ttk.Label(summary, text=line, style="AltCard.TLabel", wraplength=self.px(1000), justify="left").pack(anchor="w", pady=(self.px(4), self.px(10)))
+            self.button_row(summary, buttons, style="AltCard.TFrame")
         ttk.Label(page.inner, text="Recall a list in growing runs: 5, then 5-4, then 5-4-3, then back down to 1. Saying a run in order, again and again, makes it stick.", style="Muted.TLabel", wraplength=self.px(1040)).pack(anchor="w", padx=(0, 8), pady=(0, self.px(14)))
         panel = self.card(page.inner)
         panel.pack(fill="x", padx=(0, 8))
@@ -12375,11 +12462,20 @@ class MemoryPalApp(tk.Tk):
         body = ttk.Frame(panel, style="Card.TFrame")
         body.pack(fill="x")
 
-        def leave():
+        def leave(done=None):
             draft = dict(self.view_drafts.get("shuffle", {}))
             draft.pop("path", None)
+            draft.pop("done", None)
+            if done:
+                draft["done"] = done
             self.view_drafts["shuffle"] = draft
             self.show_view("shuffle")
+
+        def finish():
+            draft = self.view_drafts.get("shuffle", {})
+            source = draft.get("source")
+            deck = source if source in self.store.decks() else (draft.get("weak_deck") if source == self.REPETITION_WEAK else None)
+            leave({"rounds": len(steps), "deck": deck})
 
         @self.smooth
         def render():
@@ -12404,14 +12500,21 @@ class MemoryPalApp(tk.Tk):
                 shown["value"] = True
                 expected = repetition.round_expected(items, indexes)
                 typed = response.get("1.0", "end").strip()
-                answers = "\n".join(f"{item_index + 1}. {items[item_index]['answer']}" for item_index in indexes)
                 ttk.Label(result, text="Answers", style="CardMuted.TLabel").pack(anchor="w")
-                ttk.Label(result, text=answers, style="Card.TLabel", wraplength=self.px(1040), justify="left").pack(anchor="w", pady=(self.px(3), self.px(8)))
+                for item_index in indexes:
+                    item = items[item_index]
+                    ttk.Label(result, text=f"{item_index + 1}. {item['answer']}", style="Card.TLabel", wraplength=self.px(1040), justify="left").pack(anchor="w", pady=(self.px(3), 0))
+                    if item.get("hook"):
+                        # The card's memory hook, saved in Memory techniques.
+                        ttk.Label(result, text=f"Hook: {item['hook']}", style="CardMuted.TLabel", wraplength=self.px(1020), justify="left").pack(anchor="w", padx=(self.px(18), 0))
+                ttk.Frame(result, style="Card.TFrame", height=self.px(8)).pack(fill="x")
                 self.speak_button(result, ". ".join(items[item_index]["answer"] for item_index in indexes), "Read the answers aloud", compact=True).pack(anchor="w", pady=(0, self.px(10)))
                 if typed:
                     checked = answer_assessment(typed, expected)
-                    self.store.log_practice("repetition", checked["bucket"] in ("Good", "Easy"), save=True)
+                    self.store.log_practice("repetition", checked["bucket"] in ("Good", "Easy"))
                     ttk.Label(result, text=self.describe_assessment(checked), style="Card.TLabel", wraplength=self.px(1040)).pack(anchor="w", pady=(0, self.px(6)))
+                # A round counts toward the daily goal and streak, like a quiz answer.
+                self.store.record_practice()
                 check.configure(state="disabled")
 
             def move(delta):
@@ -12424,7 +12527,7 @@ class MemoryPalApp(tk.Tk):
             check.pack(side="left")
             last = index == len(steps) - 1
             ttk.Button(actions, text="Previous", command=lambda: move(-1), state="disabled" if index == 0 else "normal").pack(side="left", padx=(self.px(10), 0))
-            ttk.Button(actions, text="Finish" if last else "Next round", command=leave if last else (lambda: move(1))).pack(side="left", padx=(self.px(10), 0))
+            ttk.Button(actions, text="Finish" if last else "Next round", command=finish if last else (lambda: move(1))).pack(side="left", padx=(self.px(10), 0))
             ttk.Button(actions, text="Change the path", style="Link.TButton", command=leave).pack(side="right")
             response.focus_set()
 
@@ -12502,6 +12605,21 @@ class MemoryPalApp(tk.Tk):
                     return
                 changed = self.store.add_technique_hooks(deck, last["kind"])
                 self.toast_message(f"Added hooks to {changed} card{'s' if changed != 1 else ''} in {deck}." if changed else "Those cards already have these hooks.")
+                show_next(deck)
+
+            def show_next(deck):
+                """Saving hooks leads on to practice instead of ending here:
+                drill the set in order with its hooks, then the schedule."""
+                for child in next_box.winfo_children():
+                    child.destroy()
+                ttk.Label(next_box, text=f"Next, say {deck} in order a few times with the repetition path. Each card shows its hook when you check the answers, and again when it comes up for review.", style="Card.TLabel", wraplength=self.px(980), justify="left").pack(anchor="w", pady=(0, self.px(8)))
+                buttons = [("Drill it with the repetition path", lambda: self.open_repetition(deck), "Primary.TButton")]
+                due = len(self.store.due_cards(deck))
+                if due:
+                    buttons.append((f"Review the {due} due now", lambda: self.start_review("due", deck), "TButton"))
+                self.button_row(next_box, buttons)
+                if not next_box.winfo_ismapped():
+                    next_box.pack(fill="x", pady=(self.px(12), 0))
 
             load = ttk.Button(set_row, text="Load set", command=load_set)
             load.pack(side="left", padx=(0, self.px(8)))
@@ -12510,6 +12628,7 @@ class MemoryPalApp(tk.Tk):
                 set_var.set(preset["deck"])
             save = ttk.Button(set_row, text="Save as hooks", command=save_hooks)
             save.pack(side="left")
+            next_box = ttk.Frame(panel, style="Card.TFrame")
             self.add_tooltip(save, "Add each card's line from the technique to that card's memory hook.")
 
         strategy_panel = self.card(page.inner, "Card.TFrame", 22)
@@ -12682,6 +12801,20 @@ class MemoryPalApp(tk.Tk):
             rows.append((self.PUZZLE_ICONS.get(kind, "games"), info["title"], body, note, lambda k=kind: self.start_puzzles([k])))
         self.hub_heading(host, "All puzzles", top=self.px(6))
         self.link_list(host, rows).pack(fill="x")
+
+    def open_puzzle(self, kind, deck=None):
+        """Open Puzzles and start one puzzle, or today's mix ("daily")."""
+        self.puzzle_deck = deck if deck in self.store.decks() else "All my sets"
+        self.show_view("games")
+
+        def start():
+            if getattr(self, "puzzle_host", None) is None or not self.puzzle_host.winfo_exists():
+                return
+            if kind == "daily":
+                self.start_puzzles(puzzles.todays_puzzles(self.puzzle_results(), today_iso(), self.puzzle_everyday()), daily=True)
+            else:
+                self.start_puzzles([kind])
+        self.after_idle(start)
 
     def start_puzzles(self, queue, daily=False):
         deck = None if daily or getattr(self, "puzzle_deck", "All my sets") == "All my sets" else self.puzzle_deck

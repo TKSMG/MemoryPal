@@ -34,6 +34,8 @@ const SCREENS = [
   ['15-note', '/notes/demo-notes-cells'],
   ['16-practice', '/practice'],
   ['17-puzzle', '/puzzle'],
+  ['23-techniques', '/techniques?deck=Biology&technique=peg'],
+  ['24-repetition', '/repetition'],
   ['18-progress', '/progress'],
   ['19-settings', '/settings'],
   ['20-account', '/account'],

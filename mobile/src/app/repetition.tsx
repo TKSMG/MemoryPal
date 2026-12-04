@@ -2,9 +2,11 @@
  * Repetition path: recall a list in growing runs, such as 5, 5-4, 5-4-3,
  * then 3-2-1 back to the first item. The items come from a set, the weakest
  * cards, or a typed list (kept only on this screen). Practice only: rounds
- * never change when cards are due. Same rounds as the desktop page.
+ * never change when cards are due, but each round counts toward the daily
+ * goal and streak, cards show their memory hooks with the answers, and the
+ * end leads on to the set's review. Same rounds as the desktop page.
  */
-import { useLocalSearchParams } from 'expo-router';
+import { Href, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -48,6 +50,8 @@ export default function RepetitionPath() {
   const [recall, setRecall] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [checked, setChecked] = useState<Assessment | null>(null);
+  // The set a finished path came from (null while a path runs or none has finished).
+  const [finished, setFinished] = useState<{ rounds: number; deck: string | null } | null>(null);
 
   const items = useMemo(() => {
     if (source === OWN) return itemsFromText(ownList);
@@ -75,6 +79,7 @@ export default function RepetitionPath() {
       return;
     }
     setPath({ items, steps: repetitionSteps(items.length, startNumber, rangeNumber) });
+    setFinished(null);
     setRound(0);
     resetRound();
   };
@@ -88,8 +93,14 @@ export default function RepetitionPath() {
       if (recall.trim()) {
         const assessment = answerAssessment(recall, expected);
         setChecked(assessment);
-        store.logPractice('repetition', assessment.bucket === 'Good' || assessment.bucket === 'Easy', null, undefined, true);
+        store.logPractice('repetition', assessment.bucket === 'Good' || assessment.bucket === 'Easy', null);
       }
+      // A round counts toward the daily goal and streak, like a quiz answer.
+      store.recordPractice();
+    };
+    const finish = () => {
+      setFinished({ rounds: path.steps.length, deck: source !== OWN && source !== WEAK ? source : weakDeck });
+      setPath(null);
     };
     const move = (delta: number) => {
       setRound((value) => Math.min(Math.max(value + delta, 0), path.steps.length - 1));
@@ -125,7 +136,10 @@ export default function RepetitionPath() {
                 <SpeakButton text={indexes.map((index) => path.items[index].answer).join('. ')} label="Read the answers aloud" />
               </Row>
               {indexes.map((index) => (
-                <Txt key={index} variant="h3">{`${index + 1}. ${path.items[index].answer}`}</Txt>
+                <View key={index} style={{ gap: 2 }}>
+                  <Txt variant="h3">{`${index + 1}. ${path.items[index].answer}`}</Txt>
+                  {path.items[index].hook ? <Txt variant="small">{`Hook: ${path.items[index].hook}`}</Txt> : null}
+                </View>
               ))}
             </Card>
             {checked && bucketColors ? (
@@ -139,7 +153,7 @@ export default function RepetitionPath() {
         <Row style={{ alignItems: 'stretch' }}>
           <Button compact label="Previous" icon="chevron-back" onPress={() => move(-1)} disabled={round === 0} style={{ flex: 1 }} />
           {last ? (
-            <Button compact kind="primary" label="Finish" icon="checkmark" onPress={() => setPath(null)} style={{ flex: 1 }} />
+            <Button compact kind="primary" label="Finish" icon="checkmark" onPress={finish} style={{ flex: 1 }} />
           ) : (
             <Button compact kind={revealed ? 'primary' : 'secondary'} label="Next round" icon="chevron-forward" onPress={() => move(1)} style={{ flex: 1 }} />
           )}
@@ -155,9 +169,26 @@ export default function RepetitionPath() {
     { value: OWN, label: 'My own list' },
   ];
   const fallbackStart = defaultStart(items.length);
+  const doneDue = finished ? store.dueCards(finished.deck).length : 0;
 
   return (
     <Screen>
+      {finished ? (
+        // The drill warms the list up; the schedule is what makes it last.
+        <Card tone="alt" style={{ gap: 10 }}>
+          <Txt variant="h3" accessibilityRole="header">{`Path done: ${finished.rounds} round${finished.rounds === 1 ? '' : 's'}`}</Txt>
+          <Txt variant="muted">
+            {doneDue
+              ? `${doneDue} card${doneDue === 1 ? ' is' : 's are'} due${finished.deck ? ` in ${finished.deck}` : ''}. Recall them now while the order is fresh, and the schedule brings them back before they fade.`
+              : 'Nothing is due right now. A quick quiz mixes the order up, which checks you know each one on its own.'}
+          </Txt>
+          {doneDue ? (
+            <Button kind="primary" icon="play" label="Review the due cards" onPress={() => router.push(`/review?mode=due${finished.deck ? `&deck=${encodeURIComponent(finished.deck)}` : ''}` as Href)} />
+          ) : (
+            <Button icon="list-circle-outline" label="Take a quick quiz" onPress={() => router.push(`/quiz${finished.deck ? `?deck=${encodeURIComponent(finished.deck)}` : ''}` as Href)} />
+          )}
+        </Card>
+      ) : null}
       <Txt variant="muted">Recall a list in growing runs: 5, then 5‑4, then 5‑4‑3, then back down to 1. Saying a run in order, again and again, makes it stick.</Txt>
       <Card>
         <Pills label="Practice" value={source} onChange={setSource} options={sources} />

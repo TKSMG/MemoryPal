@@ -128,9 +128,9 @@ Text selection works like a web page or Word. Any label's words can be highlight
 
 Tab bar (v77):
 
-- The five destinations sit in a tab bar across the top of the window, the same as the phone's tabs: Today, Study, Create, Practice and Progress. The logo is on the left and Feedback on the right; Settings stays in each page's header. This replaced the side rail, so pages get the full window width.
+- The five destinations sit in a tab bar across the top of the window, the same as the phone's tabs: Today, Study, Create, Brain training and Progress. The logo is on the left and Feedback on the right; Settings stays in each page's header. This replaced the side rail, so pages get the full window width.
 - On a narrow window the brand name hides first, then the tab labels, leaving icons with tooltips, so the tabs never overlap.
-- The active destination is a soft tinted pill in the accent colour, not a bright block. Pages inside a destination (Review inside Study, Puzzles inside Practice) light up their destination.
+- The active destination is a soft tinted pill in the accent colour, not a bright block. Pages inside a destination (Review inside Study, Puzzles inside Brain training) light up their destination.
 - The line above each page title names the destination it belongs to.
 - Every tab has a line icon (`LINE_ICONS`, drawn on a 24-unit grid with one stroke weight, like SF Symbols) and tabs are at least 36px tall. Icons are drawn in code, so there is no image file to ship and they follow the theme colours.
 - Icon sizes (v78): tab icons 20px beside 13pt labels; header buttons draw line icons at about half their 42px size (not icon-font glyphs, whose fallbacks off Windows were tiny); hub-tile icons 24px in a 40px badge. On the phone, content icons use `theme.icon(size)` so they grow with the in-app text size; the tab bar stays fixed like its labels.
@@ -143,9 +143,11 @@ Destructive actions: never put them next to everyday actions. Reset all data liv
 The rail used to hold 17 pages. Duolingo has 5 tabs and Khan Academy about 4, and scanning 17 labels was slow, especially for older users. The pages are now grouped into five destinations (`HUBS` and `HUB_PAGES` in `MemoryPalDesktop.py`):
 
 - **Today**: Dashboard, which also leads to the Study Plan.
-- **Study**: what's due and one Start review button, then Quick 10, Weak cards, New cards, Talk-back, Quick quiz and Study plan.
+- **Study**: what's due and one Start review button, then four groups in the order the methods work together: Recall on schedule (Quick 10, Weak cards, New cards), Make it stick (Memory techniques, Repetition path), Test yourself (Quick quiz, Talk-back) and Plan it (Study plan).
 - **Create**: New set, Paste notes and Make with AI, then Sets and Library.
-- **Practice**: Memory techniques, Puzzles and Everyday Memory (Everyday Memory first for the everyday and caregiver personas).
+- **Brain training** (Train on the phone; the hub's key is still `practice`): Today's puzzles, every puzzle grouped by what it trains, puzzles from a set, and Remember your day (Everyday Memory, Gentle review). Everyday-memory puzzles come first for the everyday and caregiver personas.
+
+Since v110 the app reads as two halves: Study is for learning your own material, Brain training keeps memory sharp apart from any subject. Anything that works on a person's own cards and feeds the schedule belongs in Study; general puzzles and everyday practice belong in Brain training. Study methods should hand on to the next one (save hooks, drill them, review them) instead of ending on a toast.
 - **Progress**: Stats.
 
 Every page stays reachable through Ctrl+K and Back.
@@ -155,7 +157,7 @@ Every page stays reachable through Ctrl+K and Back.
 The desktop had 22 pages behind those five tabs, about a third of them repeating each other, while the phone did the same work with about 12 screens. The desktop now matches the phone:
 
 - Focus and Test Lab were Review under other names. Review is now one page that runs in modes (due, Quick 10, weak, new, gentle), as on the phone. Each mode takes its card list when it starts.
-- Repetition Path kept its items only in a page draft, never as cards, so they didn't sync or get scheduled. It was removed in v97, then brought back in v109 (Kirthik: it was an important part of the app) as Practice > Repetition path on both apps, drilling a set's cards, the weakest cards or a typed list. Rounds are practice only and never reschedule cards.
+- Repetition Path kept its items only in a page draft, never as cards, so they didn't sync or get scheduled. It was removed in v97, then brought back in v109 (Kirthik: it was an important part of the app) as Practice > Repetition path on both apps (Study > Repetition path since v110), drilling a set's cards, the weakest cards or a typed list. Rounds are practice only and never reschedule cards.
 - Cue Lab moved into Edit card: hint ideas go into the memory hook, and Picture, Sound and Video menus attach media to that card.
 - Memory Gym only linked to pages one click away, so it went.
 - Feedback is a dialog over the page it is about, not a page of its own.
@@ -261,7 +263,7 @@ Accounts are optional and never block studying: the apps work fully offline, and
 
 ## Mobile Feel
 
-The mobile version (`mobile/`, React Native + Expo) doesn't copy the desktop layout. It has five bottom tabs (Today, Study, Create, Practice, Progress), one main action per screen, large targets, and native share sheets and file pickers. The desktop tab bar uses the same five destinations, across the top of the window.
+The mobile version (`mobile/`, React Native + Expo) doesn't copy the desktop layout. It has five bottom tabs (Today, Study, Create, Train, Progress), one main action per screen, large targets, and native share sheets and file pickers. The desktop tab bar uses the same five destinations, across the top of the window.
 
 Why React Native + Expo rather than Kivy or Flutter: the controls are real native ones, so TalkBack and VoiceOver work. For this audience that is non-negotiable, and Kivy has no screen-reader support. It runs on an actual phone straight away through Expo Go, needing no Mac or Android SDK, and one TypeScript codebase also gives a web build and a straightforward path to cloud sync.
 
