@@ -60,8 +60,9 @@ def ink_rows(image, box, bg, dense=True):
     """(top, bottom) of the painted rows inside box, or None.
 
     With dense (text), each line of text (a run of painted rows) counts
-    from its first to its last row with at least a quarter of that line's
-    busiest row's ink, so descenders and accents are left out; a block of
+    from its capitals (rows with a little ink) to its baseline (the last
+    row with a quarter of the busiest row's ink), so descenders are left
+    out; a block of
     several lines runs from the first line's top to the last line's bottom.
     """
     counts = ink_counts(image, box, bg)
@@ -82,8 +83,11 @@ def ink_rows(image, box, bg, dense=True):
     bands = []
     for run in runs:
         peak = max(n for _y, n in run)
+        # Top: the capitals and ascenders (a few stems are enough); bottom:
+        # the baseline, leaving out the thin descenders.
+        tops = [y for y, n in run if n >= peak * 0.08]
         rows = [y for y, n in run if n >= peak * 0.25]
-        bands.append((rows[0], rows[-1]))
+        bands.append((tops[0], rows[-1]))
     return bands[0][0], bands[-1][1]
 
 
@@ -156,6 +160,8 @@ def parts(widget, box, image_shot, bg):
         # little before its first painted column.
         start = cols[0] - 1
         return [("icon", (start, box[1], start + iw, box[3])), ("text", (start + iw + 3, box[1], cols[-1] + 1, box[3]))]
+    if image and not text:
+        return [("icon", box)]
     return [("ink", box)]
 
 
