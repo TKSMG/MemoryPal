@@ -223376,6 +223376,11 @@
    {
     "front": "Two\nlines",
     "back": "first\nsecond"
+   },
+   {
+    "front": "Hooked",
+    "back": "yes",
+    "association": "  Peg 1: a  bun "
    }
   ],
   "card_items": [
@@ -223390,6 +223395,11 @@
    {
     "prompt": "Two lines",
     "answer": "first second"
+   },
+   {
+    "prompt": "Hooked",
+    "answer": "yes",
+    "hook": "Peg 1: a bun"
    }
   ],
   "expected": [

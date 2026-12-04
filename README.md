@@ -16,7 +16,7 @@ On iPhone and iPad, get it from the [App Store](https://apps.apple.com/app/id683
 - **Make with AI** (optional, needs an account): turn notes, a PDF or a photo of a page into study notes or practice questions.
 - **Quizzes that mix it up**: multiple choice, the other way round, fill the gap, true or false, match, put in order and recall.
 - **Talk-back and read aloud**: talk your cards through with a live AI tutor (optional, needs an account), or hear each question read aloud and type the answer.
-- **Memory techniques**: acronyms, stories, peg lists, memory palaces, chunk maps and link chains, plus memory puzzles.
+- **Two halves**: Study, for learning your own material (memory techniques like acronyms, stories, peg lists and memory palaces, the repetition path, quizzes and spaced review, all feeding each other), and Brain training, for puzzles and gentle everyday-memory practice.
 - **Study plans and progress**: daily goals, streaks, charts and badges.
 - **Made for everyone**: larger text, a simpler-language mode, extra time, high contrast and screen-reader support.
 - **Private by default**: everything except AI and sync works offline. Sync goes through your own Google Drive, never MemoryPal's servers.

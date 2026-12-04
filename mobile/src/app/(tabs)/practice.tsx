@@ -1,16 +1,16 @@
-/** Practice: memory techniques for lists, plus short memory puzzles. */
+/**
+ * Brain training: the half of the app for keeping memory sharp in general,
+ * apart from any one subject. Short puzzles grouped by what they train, and
+ * calm everyday-memory practice (people, routines, places). Study is the
+ * other half, for learning your own material.
+ */
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Href, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { Href, router } from 'expo-router';
 
 import { todayIso } from '../../core/dates';
-import { PUZZLES, PuzzleKind, SKILLS, streakText, todaysPuzzles, puzzle as puzzleInfo } from '../../core/puzzles';
-import { parseIdeas, TECHNIQUES } from '../../core/techniques';
-import { addTechniqueHooks, techniqueItems } from '../../features/decks';
+import { PUZZLES, PuzzleKind, Skill, streakText, todaysPuzzles, puzzle as puzzleInfo } from '../../core/puzzles';
 import { usePrefs, useStore } from '../../state/AppState';
-import { confirm, notify } from '../../ui/feedback';
-import { Button, Card, Field, ListGroup, ListRow, Pills, Row, Screen, SectionTitle, SpeakButton, Txt } from '../../ui/components';
+import { Button, Card, HeroEyebrow, ListGroup, ListRow, Screen, Txt } from '../../ui/components';
 import { useTheme } from '../../ui/theme';
 
 const PUZZLE_ICONS: Record<PuzzleKind, keyof typeof Ionicons.glyphMap> = {
@@ -19,110 +19,63 @@ const PUZZLE_ICONS: Record<PuzzleKind, keyof typeof Ionicons.glyphMap> = {
   sort: 'albums-outline', search: 'search-outline', nback: 'repeat-outline',
 };
 
-export default function Practice() {
+/** What each group of puzzles works on, in plain words. */
+const SKILL_GROUPS: { skill: Skill; header: string; footer: string }[] = [
+  { skill: 'memory', header: 'Short-term memory', footer: 'Holding a few things in mind at once, the way you keep a phone number until you dial it.' },
+  { skill: 'everyday', header: 'Everyday memory', footer: 'Names, where things are and what you just read: the memory most people notice slipping first.' },
+  { skill: 'attention', header: 'Attention', footer: 'Noticing and keeping track. Good attention is the first step of remembering anything.' },
+  { skill: 'thinking', header: 'Thinking and order', footer: 'Putting things in groups and in order, which makes them easier to find again later.' },
+];
+
+export default function BrainTraining() {
   const theme = useTheme();
   const c = theme.colors;
   const store = useStore();
   const [prefs] = usePrefs();
-  const sets = store.decks();
   const everyday = ['everyday', 'caregiver'].includes(store.onboarding.persona) || store.accessibility.caregiver_mode;
   const mix = todaysPuzzles(prefs.puzzles, todayIso(), everyday);
-  const [ideas, setIdeas] = useState('');
-  // A set chosen here fills the box with its answers; its cards can then keep their lines as hooks.
-  const [set, setSet] = useState('');
-  const [technique, setTechnique] = useState(TECHNIQUES[0].key);
-  const items = parseIdeas(ideas);
-  const chosen = TECHNIQUES.find((item) => item.key === technique) ?? TECHNIQUES[0];
-  const output = items.length ? chosen.make(items) : '';
-  const fromSet = set ? techniqueItems(store, set) : null;
-  const unchanged = !!fromSet && fromSet.items.join('\n') === ideas;
-
-  // A study plan step opens this tab on one set with a technique chosen
-  // (applied once per new link, while rendering, as React suggests for props).
-  const params = useLocalSearchParams<{ technique?: string; deck?: string }>();
-  const link = params.technique || params.deck ? `${params.technique ?? ''}\u0000${params.deck ?? ''}` : '';
-  const [appliedLink, setAppliedLink] = useState('');
-  if (link && link !== appliedLink) {
-    setAppliedLink(link);
-    if (params.technique && TECHNIQUES.some((item) => item.key === params.technique)) setTechnique(params.technique);
-    if (params.deck && sets.includes(params.deck)) {
-      setSet(params.deck);
-      setIdeas(techniqueItems(store, params.deck).items.join('\n'));
-    }
-  }
-
-  const chooseSet = (name: string) => {
-    setSet(name);
-    setIdeas(name ? techniqueItems(store, name).items.join('\n') : '');
-  };
-  const saveHooks = async () => {
-    if (!fromSet) return;
-    if (!(await confirm('Save as memory hooks?', `Each of the ${fromSet.cards.length} cards in ${set} gets its own line from the ${chosen.title.toLowerCase()}, added to its memory hook.`, 'Save hooks'))) return;
-    const changed = addTechniqueHooks(store, set, technique);
-    notify(changed ? 'Hooks saved' : 'Nothing to add', changed ? `${changed} card${changed === 1 ? '' : 's'} in ${set} now have the hook. You’ll see it when you review them.` : 'Those cards already have these hooks.');
-  };
+  // People who came for everyday memory see those puzzles first.
+  const groups = everyday ? [SKILL_GROUPS[1], SKILL_GROUPS[0], ...SKILL_GROUPS.slice(2)] : SKILL_GROUPS;
+  const gentleDue = store.dueCards('Everyday Memory').length;
 
   return (
-    <Screen title="Practice">
-      <SectionTitle>Make a list memorable</SectionTitle>
-      <Card>
-        {sets.length ? (
-          <Pills label="Or use a set’s cards" value={set} onChange={chooseSet} options={[{ value: '', label: 'My own list' }, ...sets.map((name) => ({ value: name, label: name }))]} />
-        ) : null}
-        <Field
-          label="Things to remember"
-          hint="Separate them with commas or new lines."
-          value={ideas}
-          onChangeText={setIdeas}
-          multiline
-          placeholder="milk, eggs, bread, apples"
-        />
-        <Pills label="Technique" value={technique} onChange={setTechnique} options={TECHNIQUES.map((item) => ({ value: item.key, label: item.title }))} />
-        <Txt variant="muted">{chosen.blurb}</Txt>
-        {output ? (
-          <View style={{ backgroundColor: c.alt, borderRadius: 14, padding: 14, gap: 8 }} accessibilityLiveRegion="polite">
-            <Txt variant="body">{output}</Txt>
-            <Row style={{ justifyContent: 'flex-end' }}>
-              <SpeakButton text={output} label="Read it aloud" />
-            </Row>
-          </View>
-        ) : null}
-        {output && unchanged ? (
-          <Button icon="bookmark-outline" label={`Save as hooks on ${set}’s cards`} onPress={saveHooks} hint="Each card gets its own line, added to its memory hook" />
-        ) : null}
+    <Screen title="Brain training">
+      <Card tone="hero" style={{ gap: 12 }}>
+        <HeroEyebrow dot>About 5 minutes</HeroEyebrow>
+        <Txt variant="h2" color={c.heroInk}>Today’s puzzles</Txt>
+        <Txt variant="muted" color={c.heroMuted}>{mix.map((kind) => puzzleInfo(kind).title).join(' · ')}</Txt>
+        <Txt variant="small" color={c.heroMuted}>{streakText(prefs.puzzles, todayIso())}</Txt>
+        <Button kind="hero" label="Start today’s puzzles" icon="play" onPress={() => router.push('/puzzle?daily=1' as Href)} />
       </Card>
 
-      <ListGroup header="Drill a list">
-        <ListRow icon="repeat-outline" title="Repetition path" detail="Recall a set in growing runs: 5, 5‑4, 5‑4‑3, then 3‑2‑1." onPress={() => router.push('/repetition' as Href)} />
+      {groups.map((group) => (
+        <ListGroup key={group.skill} header={group.header} footer={group.footer}>
+          {PUZZLES.filter((item) => item.skill === group.skill).map((item) => {
+            const saved = prefs.puzzles.kinds[item.kind];
+            return (
+              <ListRow
+                key={item.kind}
+                icon={PUZZLE_ICONS[item.kind]}
+                title={item.title}
+                detail={item.body}
+                value={saved ? `Level ${saved.level}` : undefined}
+                onPress={() => router.push(`/puzzle?kind=${item.kind}` as Href)}
+              />
+            );
+          })}
+        </ListGroup>
+      ))}
+
+      <ListGroup header="Remember your day" footer="Cards about the people, routines and places in your life, practiced gently at a calm pace. Good to set up together with family or a carer.">
+        <ListRow icon="leaf-outline" title="Gentle review" detail="People, routines and places, a few at a time." value={gentleDue ? String(gentleDue) : undefined} onPress={() => router.push('/review?mode=gentle' as Href)} />
+        <ListRow icon="people-outline" title="Add a memory card" detail="A person, routine, place or reminder, in plain words." onPress={() => router.push('/add?mode=everyday' as Href)} />
       </ListGroup>
 
-      <ListGroup header="Puzzles" footer={streakText(prefs.puzzles, todayIso())}>
-        <ListRow
-          icon="sunny-outline"
-          title="Today’s puzzles"
-          detail={`About 5 minutes: ${mix.map((kind) => puzzleInfo(kind).title).join(', ')}`}
-          onPress={() => router.push('/puzzle?daily=1' as Href)}
-        />
-        {PUZZLES.map((puzzle) => {
-          const saved = prefs.puzzles.kinds[puzzle.kind];
-          return (
-            <ListRow
-              key={puzzle.kind}
-              icon={PUZZLE_ICONS[puzzle.kind]}
-              title={puzzle.title}
-              detail={`${puzzle.body} ${SKILLS[puzzle.skill]}${saved ? ` · level ${saved.level}` : ''}.`}
-              onPress={() => router.push(`/puzzle?kind=${puzzle.kind}` as Href)}
-            />
-          );
-        })}
-      </ListGroup>
-
-      <ListGroup header="Why these work">
+      <ListGroup header="Why these help">
         {[
-          ['Spaced practice', 'Reviewing just as something starts to fade makes it last much longer than cramming.'],
-          ['Retrieval practice', 'Trying to recall, especially when it is hard, is what builds memory.'],
-          ['Elaboration', 'Ask why and how. Linking a fact to what you know gives it more hooks.'],
-          ['Dual coding', 'Pair words with a picture or a sound for a second route back.'],
+          ['Little and often', 'A few minutes most days does more than a long session once a week.'],
+          ['Just hard enough', 'Each puzzle gets harder when you do well and easier when you miss, so it stays a stretch without being a strain.'],
+          ['Strategies carry over', 'The tips under each puzzle, like grouping numbers or picturing a scene, work on real shopping lists and names too.'],
         ].map(([title, body]) => (
           <ListRow key={title} title={title} detail={body} />
         ))}

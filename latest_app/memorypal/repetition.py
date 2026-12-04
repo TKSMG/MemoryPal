@@ -57,13 +57,18 @@ def items_from_text(raw):
 
 
 def items_from_cards(cards):
-    """Cards as path items: the question is the prompt, the answer is what to recall."""
+    """Cards as path items: the question is the prompt, the answer is what to
+    recall. A card's memory hook comes along, so the answers show it."""
     items = []
     for card in cards:
         prompt = normalize_space(str(card.front or ""))
         answer = normalize_space(str(card.back or ""))
         if answer:
-            items.append({"prompt": prompt or f"Item {len(items) + 1}", "answer": answer})
+            item = {"prompt": prompt or f"Item {len(items) + 1}", "answer": answer}
+            hook = normalize_space(str(getattr(card, "association", "") or ""))
+            if hook:
+                item["hook"] = hook
+            items.append(item)
     return items
 
 

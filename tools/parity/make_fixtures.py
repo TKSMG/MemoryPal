@@ -299,7 +299,7 @@ def repetition_cases():
             for span in (None, 0, 1, 3, 50):
                 steps.append({"count": count, "start": start, "span": span, "steps": [[label, indexes] for label, indexes in repetition.repetition_steps(count, start, span)]})
     texts = ["milk\neggs\nbread", "Capital of France - Paris\n- apples\n1. pears\nH => hydrogen", "  \n\n", "a :: b\tc\nterm\tdefinition", "one\\ntwo"]
-    cards = [{"front": " What  is H? ", "back": "Hydrogen"}, {"front": "", "back": "no question"}, {"front": "Blank", "back": "  "}, {"front": "Two\nlines", "back": "first\nsecond"}]
+    cards = [{"front": " What  is H? ", "back": "Hydrogen"}, {"front": "", "back": "no question"}, {"front": "Blank", "back": "  "}, {"front": "Two\nlines", "back": "first\nsecond"}, {"front": "Hooked", "back": "yes", "association": "  Peg 1: a  bun "}]
     items = repetition.items_from_cards([type("C", (), card) for card in cards])
     return {
         "default_start": [{"count": count, "start": repetition.default_start(count)} for count in (-1, 0, 1, 4, 5, 6, 100)],

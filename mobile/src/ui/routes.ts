@@ -25,7 +25,7 @@ export function openStep(step: PlanStep) {
       return router.push('/add');
     case 'tools':
       // A named technique opens with the set's cards loaded and that technique chosen.
-      return router.push((step.technique ? `/practice?technique=${encodeURIComponent(step.technique)}${deck}` : '/practice') as Href);
+      return router.push((step.technique ? `/techniques?technique=${encodeURIComponent(step.technique)}${deck}` : '/techniques') as Href);
     case 'games':
       // Today's mix, or one puzzle from the step's set (numbers without one).
       if (step.puzzle_kind === 'daily') return router.push('/puzzle?daily=1');
@@ -55,6 +55,6 @@ export const MODES: Record<string, Omit<Mode, 'key'>> = {
   listen: { icon: 'volume-high-outline', title: 'Listen and practice', body: 'Each question is read aloud.', go: () => router.push('/review?mode=due&read=1') },
   everyday: { icon: 'people-outline', title: 'Add a memory card', body: 'A person, routine, place or reminder.', go: () => router.push('/add?mode=everyday') },
   progress: { icon: 'stats-chart-outline', title: 'Check progress', body: 'How practice is going this week.', go: () => router.push('/progress') },
-  technique: { icon: 'bulb-outline', title: 'Try a technique', body: 'Memory palaces, stories, peg lists.', go: () => router.push('/practice') },
+  technique: { icon: 'bulb-outline', title: 'Try a technique', body: 'Memory palaces, stories, peg lists.', go: () => router.push('/techniques') },
   plan: { icon: 'map-outline', title: 'Build a plan', body: 'Your time and goal become a path.', go: () => router.push('/plan') },
 };

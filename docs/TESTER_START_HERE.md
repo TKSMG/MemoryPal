@@ -37,7 +37,7 @@ Use `TESTING_CHECKLIST.md` if you want the full list. The short version:
 3. **Review** - answer a card, press Smart Check, then rate it. Also try Weak cards and Quick 10 from the Study tab.
 4. **Read aloud** - press a Read aloud button on a card.
 5. **Study Plan** - build a plan for today, then a plan over several days.
-6. **Memory techniques** (Practice tab) - paste 12 or more items and try Peg list and Memory palace.
+6. **Memory techniques** (Study tab) - paste 12 or more items and try Peg list and Memory palace.
 7. **Puzzles** - play one or two games.
 8. **Settings** - try Large text, Higher contrast, and More time.
 9. **Quick Quiz** - play a round and notice the different kinds of question: pick the answer, fill in the blank, true or false, match the pairs, what comes next, and type the answer. A second round should give different questions.

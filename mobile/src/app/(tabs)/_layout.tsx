@@ -1,6 +1,7 @@
 /**
- * Five destinations, like Duolingo and Khan Academy, instead of the
- * desktop's 17-page rail: Today, Study, Create, Practice, Progress.
+ * Five destinations, like Duolingo and Khan Academy: Today, Study, Create,
+ * Train and Progress. Study is for learning your own material; Train is
+ * brain training (puzzles and everyday memory) apart from any subject.
  */
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, Tabs } from 'expo-router';
@@ -16,7 +17,7 @@ const TABS: { name: string; title: string; icon: IconName; active: IconName }[] 
   { name: 'index', title: 'Today', icon: 'sunny-outline', active: 'sunny' },
   { name: 'study', title: 'Study', icon: 'school-outline', active: 'school' },
   { name: 'create', title: 'Create', icon: 'add-circle-outline', active: 'add-circle' },
-  { name: 'practice', title: 'Practice', icon: 'extension-puzzle-outline', active: 'extension-puzzle' },
+  { name: 'practice', title: 'Train', icon: 'extension-puzzle-outline', active: 'extension-puzzle' },
   { name: 'progress', title: 'Progress', icon: 'stats-chart-outline', active: 'stats-chart' },
 ];
 
