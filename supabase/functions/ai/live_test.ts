@@ -1,6 +1,6 @@
 // deno test supabase/functions/ai/live_test.ts
 import { AiError } from "./logic.ts";
-import { LIVE_APP_RULES, LIVE_RULES, LIVE_TOKEN_MINUTES, liveInstruction, liveSetup, liveTokenBody, MAX_LIVE_CARDS, parseLiveRequest, tokenFrom } from "./live.ts";
+import { LANGUAGE_RULE, LIVE_APP_RULES, LIVE_RULES, LIVE_TOKEN_MINUTES, liveInstruction, liveSetup, liveTokenBody, MAX_LIVE_CARDS, parseLiveRequest, tokenFrom } from "./live.ts";
 
 function assertEquals(actual: unknown, expected: unknown) {
   const a = JSON.stringify(actual);
@@ -72,6 +72,8 @@ Deno.test("apps that decide turns get Google's voice detection off and their own
   assertEquals(listening(old).automaticActivityDetection.silenceDurationMs, 1200);
   if (!liveInstruction(app).startsWith(LIVE_APP_RULES) || liveInstruction(app).includes("stay quiet and keep waiting")) throw new Error("app rules");
   if (!liveInstruction(old).startsWith(LIVE_RULES)) throw new Error("older rules");
+  // One voice and accent all call, whichever rules apply.
+  for (const rules of [LIVE_APP_RULES, LIVE_RULES]) if (!rules.includes(LANGUAGE_RULE) || !rules.includes("never switch accent")) throw new Error("voice rule");
   const body = liveTokenBody(liveSetup(app, "gemini-3.8-live"), new Date(0)) as { fieldMask: string };
   if (!body.fieldMask.includes("realtimeInputConfig.automaticActivityDetection")) throw new Error(body.fieldMask);
 });

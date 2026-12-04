@@ -231,7 +231,7 @@ class LiveTutorTests(unittest.TestCase):
         self.assertEqual(talk.socket.sent[sent:], [])
         for _ in range(30):
             talk.audio.on_mic(tone(0.02, -20))
-        for _ in range(80):
+        for _ in range(110):
             talk.audio.on_mic(tone(0.02, -60))
         kinds = [next(iter(m["realtimeInput"])) for m in talk.socket.sent[sent:]]
         self.assertEqual(kinds[0], "activityStart")
@@ -260,6 +260,89 @@ class LiveTutorTests(unittest.TestCase):
         talk.tutor.set_muted(True)
         self.assertEqual(talk.socket.sent[-1], {"realtimeInput": {"activityEnd": {}}})
 
+    def _marks(self, talk, sent):
+        return [k for m in talk.socket.sent[sent:] for k in m.get("realtimeInput", {}) if k in ("activityStart", "activityEnd")]
+
+    def test_app_turns_a_pause_to_think_does_not_hand_over_half_an_answer(self):
+        talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
+        talk.server({"setupComplete": {}})
+        sent = len(talk.socket.sent)
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -60))
+        for _ in range(30):
+            talk.audio.on_mic(tone(0.02, -20))  # "it's, um"
+        for _ in range(85):
+            talk.audio.on_mic(tone(0.02, -60))  # 1.7 s to think: the gate closes, the turn doesn't end
+        self.assertEqual(self._marks(talk, sent), ["activityStart"])
+        for _ in range(30):
+            talk.audio.on_mic(tone(0.02, -20))  # "Paris"
+        for _ in range(110):
+            talk.audio.on_mic(tone(0.02, -60))
+        self.assertEqual(self._marks(talk, sent), ["activityStart", "activityEnd"])
+
+    def test_app_turns_a_click_is_never_a_turn(self):
+        talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
+        talk.server({"setupComplete": {}})
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -60))
+        sent = len(talk.socket.sent)
+        for _ in range(int(speechgate.OPEN_MS / 20 + livetutor.TURN_MIN_MS / 20 - 2)):
+            talk.audio.on_mic(tone(0.02, -20))
+        for _ in range(120):
+            talk.audio.on_mic(tone(0.02, -60))
+        self.assertEqual(talk.socket.sent[sent:], [])
+        talk.server({"toolCall": {"functionCalls": [{"id": "1", "name": "record_answer", "args": {"card": "c1", "result": "right"}}]}})
+        self.assertEqual(talk.tutor.take_ratings(), [])
+
+    def test_app_turns_okay_after_a_save_before_the_next_question_is_not_its_answer(self):
+        talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
+        talk.server({"setupComplete": {}})
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -60))
+        for _ in range(30):
+            talk.audio.on_mic(tone(0.02, -20))  # "Paris"
+        for _ in range(110):
+            talk.audio.on_mic(tone(0.02, -60))
+        talk.server({"toolCall": {"functionCalls": [{"id": "1", "name": "record_answer", "args": {"card": "c1", "result": "right"}}]}})
+        self.assertEqual(len(talk.tutor.take_ratings()), 1)
+        # "okay", a whole turn, before the tutor asks the next card.
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -20))
+        for _ in range(110):
+            talk.audio.on_mic(tone(0.02, -60))
+        talk.server(audio_message(1))  # "What's 2 + 2?"
+        talk.server({"serverContent": {"turnComplete": True}})
+        talk.server({"toolCall": {"functionCalls": [{"id": "2", "name": "record_answer", "args": {"card": "c2", "result": "right", "said": "Paris"}}]}})
+        self.assertEqual(talk.tutor.take_ratings(), [])
+
+    def test_app_turns_talking_over_the_tutor_stops_it_straight_away(self):
+        talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
+        talk.server({"setupComplete": {}})
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -60))
+        for _ in range(30):
+            talk.server(audio_message(0.1))
+        talk.clock += 0.5
+        sent = len(talk.socket.sent)
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -15))
+        self.assertEqual(self._marks(talk, sent), ["activityStart"])
+        self.assertEqual(talk.audio.cleared, 1)
+
+    def test_quiet_speech_is_made_louder_normal_speech_is_left_alone(self):
+        talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
+        talk.server({"setupComplete": {}})
+        for _ in range(40):
+            talk.audio.on_mic(tone(0.02, -65))
+        for _ in range(200):
+            talk.audio.on_mic(tone(0.02, -42))
+        sent = [m["realtimeInput"]["audio"]["data"] for m in talk.socket.sent if "audio" in m.get("realtimeInput", {})]
+        self.assertGreater(speechgate.level_db(base64.b64decode(sent[-1])), -34)
+        loud = tone(0.02, -20)
+        self.assertEqual(speechgate.amplify(loud, speechgate.boost_db(-20)), loud)
+        clipped = base64.b64decode(speechgate.amplify(base64.b64encode(bytes([0x00, 0x40, 0x00, 0xC0])).decode(), 12))
+        self.assertEqual(list(clipped), [0xFF, 0x7F, 0x00, 0x80])
+
     def test_a_quiet_learner_gets_one_nudge(self):
         talk = Conversation(gate=speechgate.SpeechGate(), setup=APP_SETUP)
         talk.server({"setupComplete": {}})
@@ -282,7 +365,7 @@ class LiveTutorTests(unittest.TestCase):
             talk.audio.on_mic(tone(0.02, -20))
         talk.advance(livetutor.QUIET_NUDGE_S + 2)
         self.assertEqual(len(nudges()), 1)  # still talking: the gate hasn't closed
-        for _ in range(80):
+        for _ in range(110):
             talk.audio.on_mic(tone(0.02, -60))
         talk.advance(livetutor.QUIET_NUDGE_S + 2)
         self.assertEqual(len(nudges()), 2)
@@ -324,12 +407,13 @@ class LiveTutorTests(unittest.TestCase):
         talk.server({"setupComplete": {}})
         for _ in range(30):
             talk.audio.on_mic(tone(0.02, -20))
-        for _ in range(80):
+        for _ in range(110):
             talk.audio.on_mic(tone(0.02, -60))
         talk.server({"toolCall": {"functionCalls": [{"id": "1", "name": "record_answer", "args": {"card": "c1", "result": "right"}}]}})
+        talk.server({"serverContent": {"turnComplete": True}})  # it had asked c2 before saving c1
         for _ in range(30):
             talk.audio.on_mic(tone(0.02, -20))
-        for _ in range(80):
+        for _ in range(110):
             talk.audio.on_mic(tone(0.02, -60))
         talk.server(audio_message(1))  # the verdict on c2
         talk.server({"toolCall": {"functionCalls": [{"id": "2", "name": "record_answer", "args": {"card": "c2", "result": "right"}}]}})

@@ -37,12 +37,12 @@ export const GATE = {
   // Low enough for someone speaking softly or a little away from the phone.
   talkMinDb: -52,
   /** Talking over the tutor: this far above the noise, and at least bargeMinDb. */
-  bargeAboveFloorDb: 22,
+  bargeAboveFloorDb: 20,
   bargeMinDb: -36,
   /** How long speech must last to open the gate. */
   openMs: 150,
   // A "mm" or "okay" while the tutor talks is shorter than this; someone who means to cut in keeps going.
-  bargeMs: 600,
+  bargeMs: 450,
   /** Stays open through pauses this long (shorter once the tutor talks again). */
   // Long enough that a pause between words never cuts into an answer.
   hangMs: 1200,
@@ -51,6 +51,13 @@ export const GATE = {
   prerollMs: 500,
   /** The tutor's voice can still echo this long after it stops. */
   echoTailMs: 500,
+  /**
+   * Quiet speech is made louder before it goes to the tutor, so Google's
+   * speech recognition hears it as clearly as normal speech: towards this
+   * level, by at most boostMaxDb.
+   */
+  boostTargetDb: -24,
+  boostMaxDb: 12,
 } as const;
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -80,6 +87,44 @@ export function decodeBase64(text: string): Uint8Array {
     }
   }
   return out.subarray(0, n);
+}
+
+/** Base64 of bytes (padded). */
+export function encodeBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)];
+    out += i + 1 < bytes.length ? B64[((b & 15) << 2) | (c >> 6)] : '=';
+    out += i + 2 < bytes.length ? B64[c & 63] : '=';
+  }
+  return out;
+}
+
+/**
+ * Quiet speech made louder before it goes to the tutor: base64 16-bit PCM
+ * times `gainDb`, clipped so loud peaks don't wrap around.
+ */
+export function amplify(data: string, gainDb: number): string {
+  if (gainDb < 0.5) return data;
+  const pcm = decodeBase64(data);
+  const factor = Math.pow(10, gainDb / 20);
+  const out = new Uint8Array(pcm.length - (pcm.length % 2));
+  for (let i = 0; i + 1 < pcm.length; i += 2) {
+    let value = pcm[i] | (pcm[i + 1] << 8);
+    if (value >= 0x8000) value -= 0x10000;
+    value = Math.max(-32768, Math.min(32767, Math.round(value * factor)));
+    out[i] = value & 0xff;
+    out[i + 1] = (value >> 8) & 0xff;
+  }
+  return encodeBase64(out);
+}
+
+/** How much to boost speech that averages `speechDb`: up to boostMaxDb, aiming for boostTargetDb. */
+export function boostDb(speechDb: number): number {
+  return Math.max(0, Math.min(GATE.boostMaxDb, GATE.boostTargetDb - speechDb));
 }
 
 const silenceCache = new Map<number, string>();

@@ -30,16 +30,45 @@ FLOOR_NEAR_DB = 6.0  # sounds this close above the noise move it at the normal p
 FLOOR_MIN_DB = -75.0
 TALK_ABOVE_FLOOR_DB = 12.0
 TALK_MIN_DB = -52.0  # low enough for someone speaking softly or a little away from the microphone
-BARGE_ABOVE_FLOOR_DB = 22.0
+BARGE_ABOVE_FLOOR_DB = 20.0
 BARGE_MIN_DB = -36.0
 OPEN_MS = 150.0
-BARGE_MS = 600.0  # a "mm" or "okay" while the tutor talks is shorter; someone who means to cut in keeps going
+BARGE_MS = 450.0  # a "mm" or "okay" while the tutor talks is shorter; someone who means to cut in keeps going
 HANG_MS = 1200.0  # a pause between words never cuts into an answer
 BARGE_HANG_MS = 250.0
 PREROLL_MS = 500.0
 ECHO_TAIL_MS = 500.0
+# Quiet speech is made louder before it goes to the tutor, so Google's speech
+# recognition hears it as clearly as normal speech: towards this level, by at
+# most BOOST_MAX_DB.
+BOOST_TARGET_DB = -24.0
+BOOST_MAX_DB = 12.0
 
 _silence = {}
+
+
+def boost_db(speech_db):
+    """How much to boost speech that averages `speech_db`."""
+    return max(0.0, min(BOOST_MAX_DB, BOOST_TARGET_DB - speech_db))
+
+
+def amplify(data_b64, gain_db):
+    """Base64 16-bit PCM times `gain_db`, clipped so loud peaks don't wrap around."""
+    if gain_db < 0.5:
+        return data_b64
+    try:
+        pcm = base64.b64decode(data_b64)
+    except (ValueError, TypeError):
+        return data_b64
+    samples = array("h")
+    samples.frombytes(pcm[: len(pcm) // 2 * 2])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    factor = 10 ** (gain_db / 20)
+    out = array("h", (max(-32768, min(32767, round(value * factor))) for value in samples))
+    if sys.byteorder != "little":
+        out.byteswap()
+    return base64.b64encode(out.tobytes()).decode("ascii")
 
 
 def silence_b64(size):
