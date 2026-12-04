@@ -1235,7 +1235,9 @@ class ScrollFrame(ttk.Frame):
         frame afterwards.
         """
         if self._presenting:
-            self.after(1, lambda: self._present(move, distance))
+            # On the window, not this frame (see present_dialog), and only
+            # while the frame is still there.
+            self.winfo_toplevel().after(1, lambda: None if self._destroyed else self._present(move, distance))
             return
         self._presenting = True
         self._close_dropdown_here()
@@ -2264,7 +2266,12 @@ class MemoryPalApp(tk.Tk):
             ("circle", 12, 13.5, 7.5), ("seg", 10, 3, 14, 3), ("seg", 12, 3, 12, 6), ("seg", 18.1, 6.9, 19.4, 5.6),
             ("seg", 12, 13.5, 12, 9), ("seg", 12, 13.5, 15.9, 11.25),
         ],
-        "shuffle": [("seg", 3, 7, 21, 7), ("seg", 21, 7, 17.5, 3.5), ("seg", 21, 17, 3, 17), ("seg", 3, 17, 6.5, 20.5)],
+        # Repetition path: runs that grow (one, two, three items) and loop
+        # back to the start, rather than a stock shuffle arrow.
+        "shuffle": [
+            ("dot", 5, 6, 1.9), ("dot", 5, 12, 1.9), ("dot", 11, 12, 1.9), ("dot", 5, 18, 1.9), ("dot", 11, 18, 1.9), ("dot", 17, 18, 1.9),
+            ("arc", 11, 12, 6, 270, 360), ("seg", 17, 12, 15, 9.8), ("seg", 17, 12, 19.2, 9.8),
+        ],
         "quiz": [("circle", 12, 12, 9), ("seg", 9.5, 9.5, 9.6, 9.2), ("seg", 9.6, 9.2, 12, 7.6), ("seg", 12, 7.6, 14.4, 9.2), ("seg", 14.4, 9.2, 12.2, 12.4), ("seg", 12.2, 12.4, 12.2, 13.4), ("dot", 12.2, 16.6, 1.2)],
         "testing": [("box", 4, 3, 20, 21, 2.5), ("seg", 8, 12.5, 10.8, 15.3), ("seg", 10.8, 15.3, 16, 9)],
         "capture": [("box", 3.5, 3.5, 20.5, 20.5, 3), ("seg", 12, 8, 12, 16), ("seg", 8, 12, 16, 12)],
@@ -3164,7 +3171,11 @@ class MemoryPalApp(tk.Tk):
         if IS_WINDOWS and hwnd:
             # Minimise, maximise and restore animate as usual again once the
             # window is on screen (map_hidden left its opening one out).
-            top.after(600, lambda: top.winfo_exists() and winfullscreen.set_transitions(hwnd, True))
+            # On the app, not the dialog: Tkinter forgets a destroyed
+            # window's pending callback but Tk still fires its name, and a
+            # dialog closed within 600ms then called whatever new callback
+            # reused that name (a page's key binding, with no event).
+            self.after(600, lambda: top.winfo_exists() and winfullscreen.set_transitions(hwnd, True))
 
     def map_hidden(self, top):
         """Map a window without showing it yet. Returns True if it is cloaked.
@@ -9655,7 +9666,8 @@ class MemoryPalApp(tk.Tk):
         self.present_dialog(top)
         top.protocol("WM_DELETE_WINDOW", cancel)
         top.bind("<Escape>", lambda _event: cancel())
-        top.after(50, lambda: draw_level(0))
+        # On the app, for the same reason as in present_dialog.
+        self.after(50, lambda: top.winfo_exists() and draw_level(0))
         top.wait_window()
         if state["saved"] is not None:
             on_saved(state["saved"])
@@ -11641,10 +11653,11 @@ class MemoryPalApp(tk.Tk):
         icon_size = self.px(18)
 
         def control(text, icon, command, style="TButton"):
-            image = self.line_icon(icon, icon_size, self.on_color(COLORS["primary"]) if style == "Primary.TButton" else COLORS["ink"])
+            drop = self.text_icon_drop(self.style.lookup(style, "font") or self.font("Segoe UI", 11))
+            image = self.dropped_icon(self.line_icon(icon, icon_size, self.on_color(COLORS["primary"]) if style == "Primary.TButton" else COLORS["ink"]), drop)
             # Its own greyed icon for the disabled state: without one, Tk
             # covers the icon with a dotted stipple that reads as a box.
-            dim = self.line_icon(icon, icon_size, COLORS["muted"])
+            dim = self.dropped_icon(self.line_icon(icon, icon_size, COLORS["muted"]), drop)
             spec = (image, "disabled", dim) if image is not None and dim is not None else image
             button = ttk.Button(controls, text=f" {text}", image=spec or "", compound="left", style=style, cursor="hand2", command=command)
             button._memorypal_icon = (image, dim)
@@ -11890,11 +11903,15 @@ class MemoryPalApp(tk.Tk):
         status_row = tk.Frame(panel, bg=surface)
         status_row.pack(fill="x")
         dot_size = self.px(14)
+        # The dot and icon drop to the middle of the status words' capitals
+        # (a Label's text sits low in its line box on Windows).
+        status_font = self.font("Segoe UI Semibold", 13)
+        status_drop = 2 * self.text_icon_drop(status_font)
         dot = tk.Canvas(status_row, width=dot_size, height=dot_size, bg=surface, highlightthickness=0)
-        dot.pack(side="left", padx=(0, self.px(10)))
+        dot.pack(side="left", padx=(0, self.px(10)), pady=(status_drop, 0))
         status_icon = tk.Label(status_row, bg=surface)
-        status_icon.pack(side="left", padx=(0, self.px(8)))
-        status = tk.Label(status_row, text="", bg=surface, fg=COLORS["ink"], font=self.font("Segoe UI Semibold", 13), anchor="w", justify="left")
+        status_icon.pack(side="left", padx=(0, self.px(8)), pady=(status_drop, 0))
+        status = tk.Label(status_row, text="", bg=surface, fg=COLORS["ink"], font=status_font, anchor="w", justify="left")
         status.pack(side="left", fill="x", expand=True)
 
         heard = tk.Label(panel, text="", bg=surface, fg=COLORS["muted"], font=self.font("Segoe UI", 12), justify="left", anchor="w", wraplength=self.px(900))
@@ -11935,10 +11952,11 @@ class MemoryPalApp(tk.Tk):
         icon_size = self.px(18)
 
         def control(text, icon, command, style="TButton"):
-            image = self.line_icon(icon, icon_size, self.on_color(COLORS["primary"]) if style == "Primary.TButton" else COLORS["ink"])
+            drop = self.text_icon_drop(self.style.lookup(style, "font") or self.font("Segoe UI", 11))
+            image = self.dropped_icon(self.line_icon(icon, icon_size, self.on_color(COLORS["primary"]) if style == "Primary.TButton" else COLORS["ink"]), drop)
             # Its own greyed icon for the disabled state: without one, Tk
             # covers the icon with a dotted stipple that reads as a box.
-            dim = self.line_icon(icon, icon_size, COLORS["muted"])
+            dim = self.dropped_icon(self.line_icon(icon, icon_size, COLORS["muted"]), drop)
             spec = (image, "disabled", dim) if image is not None and dim is not None else image
             button = ttk.Button(controls, text=f" {text}", image=spec or "", compound="left", style=style, cursor="hand2", command=command)
             button._memorypal_icon = (image, dim)
@@ -12710,7 +12728,7 @@ class MemoryPalApp(tk.Tk):
     # ------------------------------------------------------------------
     PUZZLE_ICONS = {
         "sequence": "keyboard", "words": "library", "pairs": "games", "missing": "search", "names": "person",
-        "places": "elder", "story": "study", "routine": "plan", "sort": "shuffle", "search": "search", "nback": "repeat",
+        "places": "elder", "story": "study", "routine": "plan", "sort": "stats", "search": "search", "nback": "repeat",
     }
     PUZZLE_SHOW_TITLES = {
         "sequence": "Remember these numbers", "words": "Remember these words", "pairs": "Remember which go together",
@@ -14736,7 +14754,9 @@ class MemoryPalApp(tk.Tk):
                     edit.pack(side="right")
                     self.speak_button(head, f"{card.front}. The answer is: {card.back}", compact=True).pack(side="right", padx=(0, self.px(6)))
                     self.add_tooltip(edit, "Change the words, set or memory hook, or delete this card.")
-                    ttk.Label(head, text=status_line, style="CardMuted.TLabel").pack(side="left", anchor="w")
+                    # Set with its capitals centred, like Edit beside it (a
+                    # Label sat ~2px lower than the button's word on Windows).
+                    self.text_stack(head, [(status_line, self.font("Segoe UI", 11), COLORS["muted"])]).pack(side="left", fill="x", expand=True)
                     if self.store.is_leech(card):
                         tk.Label(item, text=f"Missed {card.lapses} times. Try rewording it or adding a memory hook.", bg=COLORS["again_bg"], fg=COLORS["again_fg"], font=self.font("Segoe UI Semibold", 10), padx=self.px(8), pady=self.px(3)).pack(anchor="w", pady=(4, 0))
                     if quiz_questions.is_ai_card(card):
