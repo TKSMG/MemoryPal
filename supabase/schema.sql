@@ -155,8 +155,8 @@ drop policy if exists "two-step accounts need the second step" on public.sync_re
 create policy "two-step accounts need the second step" on public.sync_records
   as restrictive
   to authenticated
-  using ((select auth.jwt()->>'aal') = 'aal2' or not (select private.has_verified_second_step()))
-  with check ((select auth.jwt()->>'aal') = 'aal2' or not (select private.has_verified_second_step()));
+  using (((select auth.jwt())->>'aal') = 'aal2' or not (select private.has_verified_second_step()))
+  with check (((select auth.jwt())->>'aal') = 'aal2' or not (select private.has_verified_second_step()));
 
 -- No delete policy: deletions travel as rows with deleted = true, so every
 -- device learns about them. Whole accounts are removed with the function below.
