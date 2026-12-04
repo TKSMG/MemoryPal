@@ -153,7 +153,7 @@ TONE_KEYS = {
 
 ICON_TONES = {
     "review": "pine", "focus": "amber", "testing": "rose", "capture": "slate",
-    "talkback": "plum", "quiz": "teal", "plan": "moss", "dashboard": "moss",
+    "talkback": "plum", "quiz": "teal", "plan": "moss", "dashboard": "moss", "route": "moss", "person": "teal",
     "study": "plum", "decks": "pine", "library": "slate", "tools": "plum",
     "games": "amber", "elder": "teal", "stats": "moss",
 }

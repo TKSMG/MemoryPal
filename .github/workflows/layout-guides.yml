@@ -1,0 +1,52 @@
+name: Layout guides
+
+# Draws the layout guides over every desktop page on Windows (real Segoe UI)
+# with tools/render_check/guides.py, for this branch and for main, and keeps
+# the pictures as an artifact. Lists icons and text more than 2px off their
+# neighbour's centre; it never fails the run.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/render_check/guides.py
+      - .github/workflows/layout-guides.yml
+
+permissions:
+  contents: read
+
+jobs:
+  guides:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [branch, main]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Use main's app
+        if: matrix.app == 'main'
+        shell: bash
+        run: git checkout origin/main -- latest_app
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install app packages
+        run: python -m pip install platformdirs pypdf Pillow
+      - name: Draw the guides
+        shell: bash
+        run: |
+          set +e
+          python tools/render_check/guides.py guides-out --size 1440x900 > guides.txt 2>&1
+          python tools/render_check/guides.py guides-out/narrow --size 760x700 >> guides.txt 2>&1
+          cat guides.txt
+          python -c "import sys; t=open('guides.txt').read()[-3900:]; print('::notice title=Layout guides ${{ matrix.app }}::' + t.replace('%','%25').replace('\r','').replace('\n','%0A'))"
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: layout-guides-${{ matrix.app }}
+          path: |
+            guides-out
+            guides.txt
