@@ -6851,8 +6851,18 @@ class MemoryPalApp(tk.Tk):
                        highlightbackground=bg, highlightcolor=self.focus_color())
         size = self.px(19)
         box = tk.Canvas(row, width=size, height=size, highlightthickness=0, bg=bg, cursor="hand2")
-        box.pack(side="left", padx=(0, self.px(9)))
-        label = tk.Label(row, text=text, bg=bg, fg=COLORS["ink"], font=self.font("Segoe UI", 11), cursor="hand2", justify="left", wraplength=self.px(wraplength), anchor="w")
+        font = self.font("Segoe UI", 11)
+        # Centred on the first line's capitals, not on the whole label: a
+        # Label's line box keeps room for descenders below the words, which
+        # left the box ~2px high on Windows, and more beside wrapped text.
+        try:
+            linespace = int(tkfont.Font(root=self, font=font).metrics("linespace"))
+        except (tk.TclError, TypeError, ValueError):
+            linespace = size
+        # (+1 for the Label's own 1px pady above its text.)
+        top = max(0, round((linespace - size) / 2) + self.text_icon_drop(font) + 1)
+        box.pack(side="left", anchor="n", padx=(0, self.px(9)), pady=(top, 0))
+        label = tk.Label(row, text=text, bg=bg, fg=COLORS["ink"], font=font, cursor="hand2", justify="left", wraplength=self.px(wraplength), anchor="w")
         label.pack(side="left", fill="x", expand=True)
         # Always follow the real width: a fixed wrap clipped long labels in
         # narrow columns and at the larger text sizes.
