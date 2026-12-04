@@ -1235,7 +1235,9 @@ class ScrollFrame(ttk.Frame):
         frame afterwards.
         """
         if self._presenting:
-            self.after(1, lambda: self._present(move, distance))
+            # On the window, not this frame (see present_dialog), and only
+            # while the frame is still there.
+            self.winfo_toplevel().after(1, lambda: None if self._destroyed else self._present(move, distance))
             return
         self._presenting = True
         self._close_dropdown_here()
@@ -3165,7 +3167,11 @@ class MemoryPalApp(tk.Tk):
         if IS_WINDOWS and hwnd:
             # Minimise, maximise and restore animate as usual again once the
             # window is on screen (map_hidden left its opening one out).
-            top.after(600, lambda: top.winfo_exists() and winfullscreen.set_transitions(hwnd, True))
+            # On the app, not the dialog: Tkinter forgets a destroyed
+            # window's pending callback but Tk still fires its name, and a
+            # dialog closed within 600ms then called whatever new callback
+            # reused that name (a page's key binding, with no event).
+            self.after(600, lambda: top.winfo_exists() and winfullscreen.set_transitions(hwnd, True))
 
     def map_hidden(self, top):
         """Map a window without showing it yet. Returns True if it is cloaked.
@@ -9591,7 +9597,8 @@ class MemoryPalApp(tk.Tk):
         self.present_dialog(top)
         top.protocol("WM_DELETE_WINDOW", cancel)
         top.bind("<Escape>", lambda _event: cancel())
-        top.after(50, lambda: draw_level(0))
+        # On the app, for the same reason as in present_dialog.
+        self.after(50, lambda: top.winfo_exists() and draw_level(0))
         top.wait_window()
         if state["saved"] is not None:
             on_saved(state["saved"])
