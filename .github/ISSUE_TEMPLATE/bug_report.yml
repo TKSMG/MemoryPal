@@ -24,7 +24,7 @@ body:
     attributes:
       label: MemoryPal version
       description: The bottom of Settings shows it on the phone; on the computer, Settings → Storage and backups.
-      placeholder: "0.53.6"
+      placeholder: "0.54.0"
   - type: textarea
     id: what
     attributes:

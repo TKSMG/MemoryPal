@@ -562,3 +562,5 @@ Practice has the Repetition path again, on the computer and the phone. Pick a se
 ## v110 - Study and Brain Training
 
 The app is now clearly two halves. Study is for learning your own material: review on schedule, memory techniques, the repetition path, quizzes, talk-back and the study plan, in the order they work together. Brain training (Train on the phone) is for keeping memory sharp in general: today's puzzles, every puzzle grouped by what it trains, and gentle everyday-memory practice. Saving hooks now leads to drilling them on the repetition path, the path shows each card's hook and counts toward the daily goal, and finishing a path leads to that set's review.
+
+Versions v109 and v110 are packaged as release 0.54.0.
