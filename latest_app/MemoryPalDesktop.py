@@ -2234,9 +2234,11 @@ class MemoryPalApp(tk.Tk):
     # Symbols: one stroke weight, round ends, no fills except small knobs.
     # Each shape is (kind, *numbers); strokes are measured from the centre line.
     LINE_ICONS = {
-        "dashboard": [("circle", 12, 12, 4.5)] + [
-            ("seg", 12 + 7.5 * dx, 12 + 7.5 * dy, 12 + 9 * dx, 12 + 9 * dy)
-            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7071, 0.7071), (-0.7071, 0.7071), (0.7071, -0.7071), (-0.7071, -0.7071))
+        # Today: the sun coming up over the horizon, not the stock
+        # sun-with-eight-rays of every weather app.
+        "dashboard": [("arc", 12, 14.5, 5, 180, 360), ("seg", 2.5, 14.5, 21.5, 14.5), ("seg", 7, 18.5, 17, 18.5)] + [
+            ("seg", 12 + 7.5 * dx, 14.5 + 7.5 * dy, 12 + 9.5 * dx, 14.5 + 9.5 * dy)
+            for dx, dy in ((0, -1), (-0.7071, -0.7071), (0.7071, -0.7071), (-0.9848, -0.1736), (0.9848, -0.1736))
         ],
         "study": [
             ("box", 3.5, 8, 16.5, 20.5, 2),
@@ -2248,22 +2250,47 @@ class MemoryPalApp(tk.Tk):
             ("seg", 2.5, 9.5, 2.5, 14.5), ("seg", 21.5, 9.5, 21.5, 14.5),
         ],
         "stats": [("box", 3.5, 13, 8, 20.5, 1.5), ("box", 9.75, 8, 14.25, 20.5, 1.5), ("box", 16, 3.5, 20.5, 20.5, 1.5)],
-        "feedback": [("box", 3, 4, 21, 16, 3), ("seg", 8, 16, 7, 20.5), ("seg", 7, 20.5, 12.5, 16)],
+        # The bubble sits a step lower than a centred square would, so its
+        # body (not body plus tail) lines up with the word beside it.
+        "feedback": [("box", 3, 5, 21, 16.5, 3), ("seg", 8, 16.5, 7.2, 20.5), ("seg", 7.2, 20.5, 12.5, 16.5)],
         "settings": [
             ("seg", 3.5, 8, 20.5, 8), ("seg", 3.5, 16, 20.5, 16), ("dot", 9, 8, 2.6), ("dot", 15, 16, 2.6),
         ],
         # Pages inside the hubs.
         "review": [("box", 3.5, 5, 20.5, 20, 2.5), ("seg", 3.5, 9.5, 20.5, 9.5), ("seg", 8, 3, 8, 6.5), ("seg", 16, 3, 16, 6.5)],
-        "focus": [("circle", 12, 12, 8.5), ("circle", 12, 12, 4.5), ("dot", 12, 12, 1.4)],
+        # Quick 10: a stopwatch with the first ten minutes (a sixth of the
+        # dial) marked off between its two hands.
+        "focus": [
+            ("circle", 12, 13.5, 7.5), ("seg", 10, 3, 14, 3), ("seg", 12, 3, 12, 6), ("seg", 18.1, 6.9, 19.4, 5.6),
+            ("seg", 12, 13.5, 12, 9), ("seg", 12, 13.5, 15.9, 11.25),
+        ],
         "shuffle": [("seg", 3, 7, 21, 7), ("seg", 21, 7, 17.5, 3.5), ("seg", 21, 17, 3, 17), ("seg", 3, 17, 6.5, 20.5)],
         "quiz": [("circle", 12, 12, 9), ("seg", 9.5, 9.5, 9.6, 9.2), ("seg", 9.6, 9.2, 12, 7.6), ("seg", 12, 7.6, 14.4, 9.2), ("seg", 14.4, 9.2, 12.2, 12.4), ("seg", 12.2, 12.4, 12.2, 13.4), ("dot", 12.2, 16.6, 1.2)],
         "testing": [("box", 4, 3, 20, 21, 2.5), ("seg", 8, 12.5, 10.8, 15.3), ("seg", 10.8, 15.3, 16, 9)],
         "capture": [("box", 3.5, 3.5, 20.5, 20.5, 3), ("seg", 12, 8, 12, 16), ("seg", 8, 12, 16, 12)],
         "decks": [("box", 3, 9, 21, 20.5, 2), ("seg", 5.5, 5.5, 18.5, 5.5), ("seg", 8, 2.5, 16, 2.5)],
         "library": [("seg", 5.5, 4, 5.5, 20), ("seg", 10, 4, 10, 20), ("seg", 14, 4.5, 18.5, 19.5)],
-        "elder": [("arc", 8.2, 9.5, 4.2, 135, 350), ("arc", 15.8, 9.5, 4.2, 190, 405), ("seg", 5.23, 12.47, 12, 19.5), ("seg", 18.77, 12.47, 12, 19.5)],
-        "tools": [("box", 2, 7, 13.5, 17, 5), ("box", 10.5, 7, 22, 17, 5)],
-        "games": [("box", 2.5, 7, 21.5, 18, 4.5), ("seg", 7.5, 10, 7.5, 15), ("seg", 5, 12.5, 10, 12.5), ("dot", 15.5, 11, 1.3), ("dot", 18, 14, 1.3)],
+        # Everyday memory: home, the people and routines in it.
+        "elder": [
+            ("seg", 3, 11.5, 12, 4), ("seg", 12, 4, 21, 11.5), ("seg", 5.5, 9.5, 5.5, 20), ("seg", 18.5, 9.5, 18.5, 20), ("seg", 5.5, 20, 18.5, 20),
+            ("arc", 12, 14.5, 2.6, 180, 360), ("seg", 9.4, 14.5, 9.4, 20), ("seg", 14.6, 14.5, 14.6, 20),
+        ],
+        # Techniques: a memory palace, a row of arches with something left
+        # in one of them. The arches echo the logo's "m".
+        "tools": [("seg", 2.5, 5, 21.5, 5)] + [("arc", x, 12, 3, 180, 360) for x in (6, 12, 18)]
+        + [("seg", x, 12, x, 19.5) for x in (3, 9, 15, 21)] + [("seg", 2.5, 19.5, 21.5, 19.5), ("dot", 12, 15.3, 1.5)],
+        # Puzzles: four face-down tiles with a matched pair turned over.
+        "games": [
+            ("box", 3, 3, 10.75, 10.75, 2), ("box", 13.25, 3, 21, 10.75, 2), ("box", 3, 13.25, 10.75, 21, 2), ("box", 13.25, 13.25, 21, 21, 2),
+            ("dot", 6.9, 6.9, 1.7), ("dot", 17.1, 17.1, 1.7),
+        ],
+        # Names and faces: one person, head and shoulders.
+        "person": [("circle", 12, 8, 4), ("arc", 12, 21, 7.5, 180, 360)],
+        # A study plan as a path: start here, wind through the steps, arrive.
+        "route": [
+            ("dot", 5.5, 18.5, 2), ("seg", 7.5, 18.5, 14.5, 18.5), ("arc", 14.5, 15, 3.5, 270, 450), ("seg", 14.5, 11.5, 9.5, 11.5),
+            ("arc", 9.5, 8, 3.5, 90, 270), ("seg", 9.5, 4.5, 15.5, 4.5), ("circle", 18, 4.5, 2),
+        ],
         # Header buttons. Drawn here rather than taken from an icon font so they
         # are the same size on every system (the font fallbacks off Windows
         # were much smaller than the Segoe glyphs).
@@ -2308,7 +2335,11 @@ class MemoryPalApp(tk.Tk):
         "mic": [("box", 9, 3, 15, 14, 3), ("arc", 12, 11, 6.5, 0, 180), ("seg", 12, 17.5, 12, 21), ("seg", 8.5, 21, 15.5, 21)],
         "keyboard": [("box", 2.5, 6, 21.5, 18, 2.5), ("dot", 7, 10, 1), ("dot", 10.33, 10, 1), ("dot", 13.66, 10, 1), ("dot", 17, 10, 1), ("seg", 7.5, 14, 16.5, 14)],
     }
-    LINE_ICONS["sun"] = LINE_ICONS["dashboard"]
+    # The light-theme switch keeps a plain sun.
+    LINE_ICONS["sun"] = [("circle", 12, 12, 4.5)] + [
+        ("seg", 12 + 7.5 * dx, 12 + 7.5 * dy, 12 + 9 * dx, 12 + 9 * dy)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7071, 0.7071), (-0.7071, 0.7071), (0.7071, -0.7071), (-0.7071, -0.7071))
+    ]
     LINE_ICONS["repeat"] = LINE_ICONS["syncing"]
     LINE_ICONS["talkback"] = LINE_ICONS["mic"]
     LINE_ICONS["plan"] = LINE_ICONS["review"]
@@ -3450,6 +3481,45 @@ class MemoryPalApp(tk.Tk):
             return 0
         return max(1, round(linespace * 0.06))
 
+    def text_icon_drop(self, font):
+        """Pixels to lower an icon set beside one line of text.
+
+        Tk centres a picture on the text's whole line box, but the eye
+        reads a word's middle at the middle of its capitals, which sit
+        above the descent. With Segoe UI that left every tab icon and the
+        Feedback bubble 1-2px above their words on Windows; fonts whose
+        capitals already sit in the middle of the line get 0."""
+        cache = self.__dict__.setdefault("_icon_drop_cache", {})
+        key = str(font)
+        if key in cache:
+            return cache[key]
+        try:
+            measure = tkfont.Font(root=self, font=font)
+            size = measure.actual("size")
+            em = -size if size < 0 else size * float(self.tk.call("tk", "scaling"))
+            metrics = measure.metrics()
+            drop = max(0, round((metrics["ascent"] - metrics["descent"] - 0.7 * em) / 2))
+        except (tk.TclError, TypeError, ValueError):
+            drop = 0
+        cache[key] = drop
+        return drop
+
+    def dropped_icon(self, image, drop):
+        """The picture with 2*drop clear rows on top, so a label that
+        centres it shows the drawing drop pixels lower."""
+        if not drop or image is None:
+            return image
+        cache = self.__dict__.setdefault("_dropped_icon_cache", {})
+        key = (str(image), drop)
+        if key not in cache:
+            try:
+                taller = tk.PhotoImage(master=self, width=image.width(), height=image.height() + 2 * drop)
+                self.tk.call(taller.name, "copy", image.name, "-to", 0, 2 * drop)
+            except (tk.TclError, AttributeError):
+                taller = image
+            cache[key] = taller
+        return cache[key]
+
     def text_pad(self, x, y, font, right=None):
         """Button padding (left, top, right, bottom) with the text centred."""
         lift = self.text_lift(font)
@@ -4282,9 +4352,10 @@ class MemoryPalApp(tk.Tk):
     def set_nav_button_state(self, button, key, selected):
         """Selected/unselected look for a tab, icon included."""
         size = self.nav_icon_size()
-        on = self.line_icon(key, size, COLORS["primary"])
-        quiet = self.line_icon(key, size, COLORS["muted"])
-        hover = self.line_icon(key, size, COLORS["ink"])
+        drop = self.text_icon_drop(self.font("Segoe UI Semibold", 11))
+        on = self.dropped_icon(self.line_icon(key, size, COLORS["primary"]), drop)
+        quiet = self.dropped_icon(self.line_icon(key, size, COLORS["muted"]), drop)
+        hover = self.dropped_icon(self.line_icon(key, size, COLORS["ink"]), drop)
         options = {"style": "ActiveTabBar.TButton" if selected else "TabBar.TButton"}
         if on is not None and quiet is not None:
             # Hovering darkens the icon along with the label.
@@ -6185,7 +6256,7 @@ class MemoryPalApp(tk.Tk):
             cache[key] = corners
         return cache[key]
 
-    def round_tk_panel(self, frame, radius=None, force=False):
+    def round_tk_panel(self, frame, radius=None, force=False, behind=False):
         """Round a plain tk.Frame panel's corners onto what it sits on.
 
         Four small corner pictures are placed over the frame's corners, which
@@ -6231,7 +6302,7 @@ class MemoryPalApp(tk.Tk):
         def restore(_event=None):
             def again():
                 if frame.winfo_exists() and getattr(frame, "_mp_corners", None) is not None:
-                    self.round_tk_panel(frame, radius=radius, force=force)
+                    self.round_tk_panel(frame, radius=radius, force=force, behind=behind)
             self.after_idle(again)
 
         for _corner, label in corners:
@@ -6239,7 +6310,9 @@ class MemoryPalApp(tk.Tk):
         # Scheduled on the window, not the frame: Tkinter deletes a destroyed
         # frame's pending callback but Tk still runs its name at idle, so a
         # frame rebuilt before then could call whatever reused that name.
-        self.after_idle(lambda: [label.winfo_exists() and label.lift() for _corner, label in corners])
+        # behind: under the panel's children, for a panel whose children
+        # paint their own rounded shapes into its corners (list rows).
+        self.after_idle(lambda: [label.winfo_exists() and (label.lower() if behind else label.lift()) for _corner, label in corners])
         return frame
 
     def recolor_panel(self, frame, fill):
@@ -7991,12 +8064,18 @@ class MemoryPalApp(tk.Tk):
         reads faster and keeps every name on one left edge.
         """
         panel = tk.Frame(parent, bg=COLORS["surface"], padx=self.px(6), pady=self.px(6), bd=0, highlightthickness=0)
-        self.round_tk_panel(panel)
+        # The panel's rounded corners go under the rows: on top, the corner
+        # pictures (panel colour) cut a square notch out of the first and
+        # last rows' hover tint.
+        self.round_tk_panel(panel, behind=True)
         panel.columnconfigure(0, weight=1)
         hover = self.tint(COLORS["surface"], -5 if self.theme == "light" else 7)
+        dividers, first_text = [], []
         for index, (icon, title, body, note, command) in enumerate(rows):
             if index:
-                tk.Frame(panel, bg=COLORS["line"], height=1, bd=0, highlightthickness=0).grid(row=index * 2 - 1, column=0, sticky="ew", padx=(self.px(66), self.px(14)))
+                divider = tk.Frame(panel, bg=COLORS["line"], height=1, bd=0, highlightthickness=0)
+                divider.grid(row=index * 2 - 1, column=0, sticky="ew", padx=(self.px(66), self.px(14)))
+                dividers.append(divider)
             row = tk.Frame(panel, bg=COLORS["surface"], padx=self.px(14), pady=self.px(12), bd=0, highlightthickness=0, takefocus=1)
             row.grid(row=index * 2, column=0, sticky="ew")
             row.columnconfigure(1, weight=1)
@@ -8009,10 +8088,14 @@ class MemoryPalApp(tk.Tk):
             lines = [(title, self.font("Segoe UI Semibold", 13), COLORS["ink"])]
             if body:
                 lines.append((body, self.font("Segoe UI", 11), COLORS["muted"]))
-            self.text_stack(row, lines, max_width=self.px(760)).grid(row=0, column=1, rowspan=2, sticky="ew")
+            stack = self.text_stack(row, lines, max_width=self.px(760))
+            stack.grid(row=0, column=1, rowspan=2, sticky="ew")
+            first_text.append(stack)
             if note:
                 # A quiet count or state, as the phone's list rows show it.
-                tk.Label(row, text=note, bg=COLORS["surface"], fg=COLORS["muted"], font=self.font("Segoe UI", 11), anchor="e").grid(row=0, column=2, rowspan=2, sticky="e", padx=(self.px(16), 0))
+                # Set like the name beside it (capitals centred), not as a
+                # Label, whose line box put the words ~2px low.
+                self.text_stack(row, [(note, self.font("Segoe UI", 11), COLORS["muted"])], align="e").grid(row=0, column=2, rowspan=2, sticky="e", padx=(self.px(16), 0))
             chevron = self.line_icon("chevron", self.px(16), COLORS["muted"])
             if chevron is not None:
                 mark = tk.Label(row, image=chevron, bg=COLORS["surface"], bd=0, padx=0, pady=0)
@@ -8024,6 +8107,20 @@ class MemoryPalApp(tk.Tk):
             row.bind("<space>", lambda _event, run=command: run(), add="+")
             row.bind("<FocusIn>", lambda _event, widget=row: self.recolor_panel(widget, hover), add="+")
             row.bind("<FocusOut>", lambda _event, widget=row: self.recolor_panel(widget, COLORS["surface"]), add="+")
+
+        def align_dividers(_event=None):
+            # Each line starts exactly under the names, wherever the icon
+            # column and its padding put them at this scale.
+            try:
+                left = first_text[0].winfo_rootx() - panel.winfo_rootx() - int(panel.cget("padx"))
+            except (IndexError, tk.TclError, ValueError):
+                return
+            if left > 0:
+                for divider in dividers:
+                    divider.grid_configure(padx=(left, self.px(14)))
+
+        if dividers and first_text:
+            first_text[0].bind("<Configure>", align_dividers, add="+")
         return panel
 
     def view_elder(self):
@@ -8631,7 +8728,7 @@ class MemoryPalApp(tk.Tk):
                 quick,
                 ("tools", "Try a technique", "Memory palaces, stories, peg lists and more.", lambda: self.show_view("tools"), COLORS["violet"]),
                 ("games", "Play a puzzle", "A quick recall game for a warm-up or break.", lambda: self.show_view("games"), COLORS["pink"]),
-                ("dashboard", "Build a plan", "Tell MemoryPal your time and goal; get a path.", lambda: self.show_view("plan"), COLORS["green"]),
+                ("route", "Build a plan", "Tell MemoryPal your time and goal; get a path.", lambda: self.show_view("plan"), COLORS["green"]),
             ]),
         }
         return modes.get(persona_key, modes["general"])
@@ -12483,8 +12580,8 @@ class MemoryPalApp(tk.Tk):
     # Puzzles (rules in memorypal/puzzles.py, the same as the phone's)
     # ------------------------------------------------------------------
     PUZZLE_ICONS = {
-        "sequence": "keyboard", "words": "library", "pairs": "decks", "missing": "search", "names": "elder",
-        "places": "dashboard", "story": "study", "routine": "plan", "sort": "tools", "search": "search", "nback": "repeat",
+        "sequence": "keyboard", "words": "library", "pairs": "games", "missing": "search", "names": "person",
+        "places": "elder", "story": "study", "routine": "plan", "sort": "shuffle", "search": "search", "nback": "repeat",
     }
     PUZZLE_SHOW_TITLES = {
         "sequence": "Remember these numbers", "words": "Remember these words", "pairs": "Remember which go together",
@@ -13646,6 +13743,10 @@ class MemoryPalApp(tk.Tk):
             except (tk.TclError, AttributeError):
                 padded = image
             cache[key] = padded
+        try:
+            padded = self.dropped_icon(padded, self.text_icon_drop(chip.cget("font")))
+        except tk.TclError:
+            pass
         chip.configure(image=padded, compound="left")
 
     def refresh_sync_chip(self):
