@@ -28,21 +28,27 @@ sys.path.insert(0, str(ROOT / "latest_app"))
 
 from memorypal import icon  # noqa: E402
 
-# Windows draws package logos exactly as they are, so they must be the rounded
-# tile on a transparent background. (mobile/assets/icon.png is a full-bleed
-# square because iOS rounds it itself; on Windows it showed as a square plate.)
+# Two kinds of logo. The tiles Windows puts on a plate (the App Installer
+# window, Start tiles, the Store's package logo) are full-bleed: the pine tile
+# runs to every edge and the plate behind them is the same pine, so the logo
+# fills its box instead of floating on the Windows accent colour (the blue
+# square App Installer showed). The small app-list/taskbar icons
+# (Square44x44Logo) stay the rounded tile on a transparent background, because
+# Windows 11 draws those unplated. (mobile/assets/icon.png is a full-bleed
+# square because iOS rounds it itself.)
 SCALES = (100, 125, 150, 200, 400)
 TARGET_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
-# (name, width, height, tile share of the short side). Small icons nearly fill
-# their square like other Windows 11 app icons; the bigger tiles get the
-# margin Windows' tile guidance asks for.
+# (name, width, height, tile share of the short side); share None = full-bleed.
 LOGOS = (
-    ("StoreLogo", 50, 50, 0.92),
+    ("StoreLogo", 50, 50, None),
     ("Square44x44Logo", 44, 44, 0.92),
-    ("Square150x150Logo", 150, 150, 0.66),
-    ("Square310x310Logo", 310, 310, 0.66),
-    ("Wide310x150Logo", 310, 150, 0.66),
+    ("Square150x150Logo", 150, 150, None),
+    ("Square310x310Logo", 310, 310, None),
+    ("Wide310x150Logo", 310, 150, None),
 )
+# Middle of the tile's top-to-bottom shade (icon.LOGO_COLORS top/bottom), for
+# any part of a plate Windows paints itself.
+PLATE_COLOR = "#196b59"
 
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -64,7 +70,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   <Applications>
     <Application Id="MemoryPal" Executable="MemoryPal.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="MemoryPal" Description="Flashcards, memory practice and study plans."
-                          BackgroundColor="transparent"
+                          BackgroundColor="{plate}"
                           Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" Square310x310Logo="Assets\\Square310x310Logo.png" />
       </uap:VisualElements>
@@ -95,8 +101,27 @@ def tile_image(side, master):
     return master.resize((side, side), Image.LANCZOS)
 
 
+def shade(width, height):
+    """The tile's top-to-bottom shade as a full rectangle."""
+    top, bottom = icon.rgba(icon.LOGO_COLORS["top"]), icon.rgba(icon.LOGO_COLORS["bottom"])
+    column = Image.new("RGBA", (1, height))
+    for y in range(height):
+        column.putpixel((0, y), tuple(icon.blend(top, bottom, (y + 0.5) / height)))
+    return column.resize((width, height), Image.NEAREST)
+
+
 def logo(width, height, share, master):
     side = min(width, height)
+    if share is None:
+        # Full-bleed: the rounded tile at full height over its own shade, so the
+        # corners vanish into a plain pine rectangle with the mark centred. Built
+        # at the master's size and shrunk as one opaque picture, so the tile's
+        # edge leaves no faint arc. (Plates are never taller than wide.)
+        big = master.width
+        big_width = round(big * width / side)
+        canvas = shade(big_width, big)
+        canvas.alpha_composite(master, ((big_width - big) // 2, 0))
+        return canvas.resize((width, height), Image.LANCZOS)
     tile_side = max(1, round(side * share))
     if side - tile_side < 2 and side >= 16:
         tile_side = side - 2  # keep at least a 1px edge so the corners read as rounded
@@ -165,6 +190,7 @@ def main(app_dir, out_path):
             publisher=escape(os.environ.get("MSIX_PUBLISHER") or "CN=MemoryPal"),
             publisher_display=escape(os.environ.get("MSIX_PUBLISHER_DISPLAY") or "MemoryPal"),
             version=store_version(),
+            plate=PLATE_COLOR,
         ), encoding="utf-8")
         makeappx = find_makeappx()
         make_pri(makeappx, layout)
