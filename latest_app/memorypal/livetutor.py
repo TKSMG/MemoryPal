@@ -41,6 +41,20 @@ NOT_ANSWERED = "not saved: the learner has not answered this card yet. Say nothi
 # the tutor offers (once) to repeat it, give a hint or skip.
 QUIET_NUDGE_S = 15.0
 QUIET_LINE = "(The learner has gone quiet and hasn't answered this card yet, so don't judge or record it. In one short, kind line, offer to repeat the question, give a hint, or skip it. Then wait.)"
+# App turns: how much clear speech, after the gate opens, makes it a turn for
+# the tutor. A shorter sound (a click, a breath) is dropped, so it can't give
+# the tutor a turn in which it "hears" an answer nobody gave.
+TURN_MIN_MS = 120.0
+# App turns: once the gate has closed (HANG_MS of quiet), the turn is only
+# handed to the tutor after this much more quiet, so a learner who stops to
+# think isn't judged on half an answer. A longer answer waits less.
+END_GRACE_MS = 800.0
+END_GRACE_LONG_MS = 300.0
+LONG_TURN_MS = 1500.0
+# After a save, speech only counts as the next card's answer once the tutor has
+# moved on: its turn ended, or it started asking. This caps that wait in case
+# neither message comes.
+STALE_MAX_S = 4.0
 # Cut off with at least this much of its turn unplayed, the tutor is told what the learner actually heard.
 CUT_OFF_MS = 500
 
@@ -196,9 +210,25 @@ class LiveTutor:
         self.last_tutor_line = ""
         # Speech before the tutor starts asking the next card doesn't count as its answer.
         self.fresh_card = False
-        # A learner turn ended after the last save: that was an answer, even if
-        # the tutor asked the next card before saving the last one.
-        self.turn_since_save = False
+        # When the last card was saved, while the tutor may still be talking in
+        # the same turn (its verdict, then the next question). Speech that
+        # starts in this window isn't the next card's answer: it is "thanks" or
+        # "okay", said before the question. Cleared once the tutor's turn ends
+        # or it starts on the next card.
+        self.stale_since = None
+        # The gate's current opening started outside that window, so its speech can answer the card.
+        self.open_counts = True
+        # App turns: the learner's turn. pending: the gate is open but it may be
+        # a click, so its audio is held back; live: activityStart sent; ending:
+        # the gate closed, and the turn ends unless they carry on talking.
+        self.turn = "idle"
+        self.turn_loud_ms = 0.0
+        self.turn_quiet_ms = 0.0
+        self.turn_buffer = []
+        self.turn_counts = True
+        self.turn_barge = False
+        # How loud the learner's speech usually is, for the boost (dBFS).
+        self.speech_db = speechgate.BOOST_TARGET_DB
         # App turns (Google's voice detection off): the gate's opening and
         # closing are the learner's turns, sent as activityStart and activityEnd.
         self.app_turns = app_turns(setup)
@@ -251,7 +281,10 @@ class LiveTutor:
             self.muted = muted
             if self.gate is not None:
                 self.gate.reset()
-            talking, self.learner_talking = self.learner_talking, False
+            talking = self.turn in ("live", "ending")
+            self.learner_talking = False
+            self.turn = "idle"
+            self.turn_buffer = []
         self.audio.set_muted(muted)
         # Tells the tutor the speaker went quiet, so a half-said answer is still heard.
         if muted and self.app_turns:
@@ -355,36 +388,104 @@ class LiveTutor:
     def mic(self, data_b64):
         if self.phase != "live" or self.muted:
             return
-        start = end = False
+        out = []
         with self.lock:
+            now = self.now()
+            barge = self.tutor_audible()
             was_open = self.gate is not None and self.gate.open
-            chunks = self.gate.process(data_b64, self.tutor_audible()) if self.gate is not None else [data_b64]
+            chunks = self.gate.process(data_b64, barge) if self.gate is not None else [data_b64]
             is_open = self.gate is not None and self.gate.open
-            if is_open and self.gate.last_loud:
-                self.heard_ms += pcm_seconds(data_b64, MIC_RATE) * 1000
+            ms = pcm_seconds(data_b64, MIC_RATE) * 1000
+            loud = is_open and self.gate.last_loud
+            if loud:
+                self.speech_db += (self.gate.last_db - self.speech_db) * 0.05
                 # The picture shows "you" from what the tutor really hears, not the later transcript.
-                self.you_heard_at = self.now()
+                self.you_heard_at = now
             if is_open:
-                self.learner_at = self.now()
+                self.learner_at = now
                 self.nudged = False
+            if is_open and not was_open:
+                self.open_counts = not self.in_stale_window()
             if self.app_turns and self.gate is not None:
-                # Only the learner's own turns go to the tutor: a turn starts
-                # when the gate opens (with the half second before it) and ends
-                # once they have been quiet for a moment. Nothing else is sent,
-                # so noise and echo can't start a turn or cut the tutor off.
-                start = is_open and not was_open
-                end = was_open and not is_open
-                self.learner_talking = is_open
-                if end:
-                    self.turn_since_save = True
-                if not (is_open or end):
-                    chunks = []
-        if start:
-            self.send({"realtimeInput": {"activityStart": {}}})
-        for chunk in chunks:
-            self.send({"realtimeInput": {"audio": {"data": chunk, "mimeType": f"audio/pcm;rate={MIC_RATE}"}}})
-        if end:
-            self.send({"realtimeInput": {"activityEnd": {}}})
+                out = self.app_turn(chunks, is_open, loud, ms, barge)
+            else:
+                if loud and self.open_counts:
+                    self.heard_ms += ms
+                out = [("audio", chunk) for chunk in chunks]
+            gain = speechgate.boost_db(self.speech_db) if self.gate is not None else 0.0
+        clear = False
+        for kind, chunk in out:
+            if kind == "audio":
+                self.send({"realtimeInput": {"audio": {"data": speechgate.amplify(chunk, gain), "mimeType": f"audio/pcm;rate={MIC_RATE}"}}})
+            elif kind == "clear":
+                clear = True
+            else:
+                self.send({"realtimeInput": {kind: {}}})
+        if clear:
+            self.audio.clear()
+
+    def app_turn(self, chunks, is_open, loud, ms, barge):
+        """With app turns only the learner's own turns go to the tutor: a turn
+        starts once the gate has let through a little real speech (with the half
+        second before it) and ends once they have been quiet for a moment longer
+        than the gate's own pause. Nothing else is sent, so noise, echo or a
+        short pause to think can't start a turn, cut the tutor off, or hand it
+        half an answer. Returns what to send, in order. Call with the lock held."""
+        if is_open and self.turn == "idle":
+            self.turn = "pending"
+            self.turn_loud_ms = 0.0
+            self.turn_quiet_ms = 0.0
+            self.turn_buffer = []
+            self.turn_counts = self.open_counts
+            # Talking over the tutor already took BARGE_MS of speech to open the gate.
+            self.turn_barge = barge
+        elif is_open and self.turn == "ending":
+            # A pause inside the same answer: carry on with the same turn.
+            self.turn = "live"
+            self.turn_quiet_ms = 0.0
+        if loud:
+            self.turn_loud_ms += ms
+        out = [("audio", chunk) for chunk in chunks]
+        if self.turn == "pending":
+            if not is_open:
+                # A click or a breath: nothing goes to the tutor.
+                self.turn = "idle"
+                self.turn_buffer = []
+                self.learner_talking = False
+                return []
+            self.turn_buffer.extend(chunks)
+            self.learner_talking = True
+            if self.turn_loud_ms < TURN_MIN_MS and not self.turn_barge:
+                return []
+            self.turn = "live"
+            out = [("activityStart", None)] + [("audio", chunk) for chunk in self.turn_buffer]
+            if self.turn_barge:
+                # The tutor stops at once, not when Google's "interrupted" gets back.
+                self.speech_until = min(self.speech_until, self.now())
+                out.insert(0, ("clear", None))
+            if self.turn_counts:
+                self.heard_ms += self.turn_loud_ms
+            self.turn_buffer = []
+        elif self.turn == "live":
+            if loud and self.turn_counts:
+                self.heard_ms += ms
+            if not is_open:
+                self.turn = "ending"
+                self.turn_quiet_ms = 0.0
+        elif self.turn == "ending":
+            self.turn_quiet_ms += ms
+        else:
+            return []
+        self.learner_talking = True
+        grace = END_GRACE_LONG_MS if self.turn_loud_ms >= LONG_TURN_MS else END_GRACE_MS
+        if self.turn == "ending" and self.turn_quiet_ms >= grace:
+            self.turn = "idle"
+            self.learner_talking = False
+            out.append(("activityEnd", None))
+        return out
+
+    def in_stale_window(self):
+        return self.stale_since is not None and self.now() - self.stale_since < STALE_MAX_S
 
     def tutor_audible(self):
         """True while the tutor's voice (or its echo) may still be on the microphone."""
@@ -411,13 +512,14 @@ class LiveTutor:
                 audio = ((part or {}).get("inlineData") or {}).get("data") if isinstance(part, dict) else None
                 if isinstance(audio, str) and audio:
                     if self.fresh_card:
-                        # The tutor is starting on the next card: only what the learner says from here answers it.
-                        # Unless they already finished a turn since the save: then the tutor had asked the
-                        # card before saving the last one, and this is its verdict on their answer.
+                        # Still the turn that saved the last card: the tutor is starting on the next one, so
+                        # only what the learner says from here answers it. In a later turn, the tutor had
+                        # asked the card before saving the last one, and this is its verdict on their answer.
                         self.fresh_card = False
-                        if not self.turn_since_save:
+                        if self.in_stale_window():
                             self.heard_ms = 0.0
                             self.heard_words = False
+                        self.stale_since = None
                     self.open_tutor_turn()
                     self.audio.play(audio)
                     seconds = pcm_seconds(audio, MODEL_RATE)
@@ -443,6 +545,7 @@ class LiveTutor:
                 self.speech_until = min(self.speech_until, self.now())
             if content.get("turnComplete") or content.get("interrupted"):
                 self.tutor_turn_open = False
+                self.stale_since = None
         if note:
             self.send({"clientContent": {"turns": [{"role": "user", "parts": [{"text": note}]}], "turnComplete": False}})
         if clear:
@@ -492,7 +595,7 @@ class LiveTutor:
             self.heard_ms = 0.0
             self.heard_words = False
             self.fresh_card = True
-            self.turn_since_save = False
+            self.stale_since = self.now()
             if said:
                 # Show what the tutor understood rather than the raw transcript,
                 # which mishears more than the tutor does.

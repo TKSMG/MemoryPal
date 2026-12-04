@@ -11,7 +11,7 @@
  */
 import type { Assessment } from '../core/smartCheck';
 import { pcmMs, utf8 } from './pcm';
-import { GATE, levelDb, decodeBase64, SpeechGate } from './speechGate';
+import { amplify, boostDb, GATE, levelDb, decodeBase64, SpeechGate } from './speechGate';
 import type { Outcome, TalkCard } from './talkback';
 import { Voice, VoiceMeter } from './voiceMeter';
 
@@ -26,6 +26,27 @@ const LAST_MINUTE_LINE = '(About one minute is left. After the current card, giv
  * transcript hasn't caught up yet. Shorter is a cough or a click.
  */
 export const ANSWER_SPEECH_MS = 200;
+/**
+ * App turns: how much clear speech, after the gate opens, makes it a turn for
+ * the tutor. A shorter sound (a click, a breath) is dropped, so it can't give
+ * the tutor a turn in which it "hears" an answer nobody gave.
+ */
+export const TURN_MIN_MS = 120;
+/**
+ * App turns: once the gate has closed (hangMs of quiet), the turn is only
+ * handed to the tutor after this much more quiet, so a learner who stops to
+ * think isn't judged on half an answer. A longer answer waits less.
+ */
+export const END_GRACE_MS = 800;
+export const END_GRACE_LONG_MS = 300;
+export const LONG_TURN_MS = 1500;
+/**
+ * After a save, speech only counts as the next card's answer once the tutor
+ * has moved on: its turn ended, or it started asking. This caps that wait in
+ * case neither message comes.
+ */
+export const STALE_MAX_MS = 4000;
+
 /** Cut off with at least this much of its turn unplayed, the tutor is told what the learner actually heard. */
 export const CUT_OFF_MS = 500;
 
@@ -213,10 +234,28 @@ export class LiveTutor {
   /** Speech before the tutor starts asking the next card doesn't count as its answer. */
   private freshCard = false;
   /**
-   * A learner turn ended after the last save: that was an answer, even if the
-   * tutor asked the next card before saving the last one.
+   * When the last card was saved, while the tutor may still be talking in the
+   * same turn (its verdict, then the next question). Speech that starts in
+   * this window isn't the next card's answer: it is "thanks" or "okay", said
+   * before the question. Cleared once the tutor's turn ends or it starts on
+   * the next card.
    */
-  private turnSinceSave = false;
+  private staleSince: number | null = null;
+  /** The gate's current opening started outside that window, so its speech can answer the card. */
+  private openCounts = true;
+  /**
+   * App turns: the learner's turn. pending: the gate is open but it may be a
+   * click, so its audio is held back; live: activityStart sent; ending: the
+   * gate closed, and the turn ends unless they carry on talking.
+   */
+  private turn: 'idle' | 'pending' | 'live' | 'ending' = 'idle';
+  private turnLoudMs = 0;
+  private turnQuietMs = 0;
+  private turnBuffer: string[] = [];
+  private turnCounts = true;
+  private turnBarge = false;
+  /** How loud the learner's speech usually is, for the boost (dBFS). */
+  private speechDb: number = GATE.boostTargetDb;
   /**
    * App turns (Google's voice detection off): the gate's opening and closing
    * are the learner's turns, sent as activityStart and activityEnd.
@@ -271,8 +310,10 @@ export class LiveTutor {
     this.options.audio.setMuted(muted);
     this.gate?.reset();
     this.meter.micOff();
-    const talking = this.learnerTalking;
+    const talking = this.turn === 'live' || this.turn === 'ending';
     this.learnerTalking = false;
+    this.turn = 'idle';
+    this.turnBuffer = [];
     // Tells the tutor the speaker went quiet, so a half-said answer is still heard.
     if (muted && this.appTurns) {
       if (talking) this.send({ realtimeInput: { activityEnd: {} } });
@@ -323,35 +364,102 @@ export class LiveTutor {
   private mic(data: string) {
     if (this.phase !== 'live' || this.muted) return;
     const now = this.now();
+    const barge = this.tutorAudible();
     const wasOpen = this.gate?.isOpen ?? false;
-    let chunks = this.gate ? this.gate.process(data, this.tutorAudible()) : [data];
+    const chunks = this.gate ? this.gate.process(data, barge) : [data];
     const open = this.gate?.isOpen ?? false;
-    if (this.gate) {
-      if (open && this.gate.lastLoud) this.heardMs += pcmMs(data, MIC_RATE);
-      this.meter.mic(this.gate.lastDb, open, now);
-    } else {
-      this.meter.mic(levelDb(decodeBase64(data)), true, now);
-    }
+    const ms = pcmMs(data, MIC_RATE);
+    const loud = !!this.gate && open && this.gate.lastLoud;
+    if (this.gate) this.meter.mic(this.gate.lastDb, open, now);
+    else this.meter.mic(levelDb(decodeBase64(data)), true, now);
+    if (loud) this.speechDb += ((this.gate as SpeechGate).lastDb - this.speechDb) * 0.05;
     if (open) {
       this.learnerAt = now;
       this.nudged = false;
     }
-    let start = false;
-    let end = false;
-    if (this.appTurns && this.gate) {
-      // Only the learner's own turns go to the tutor: a turn starts when the
-      // gate opens (with the half second before it) and ends once they have
-      // been quiet for a moment. Nothing else is sent, so noise and echo can't
-      // start a turn or cut the tutor off.
-      start = open && !wasOpen;
-      end = wasOpen && !open;
-      if (end) this.turnSinceSave = true;
-      this.learnerTalking = open;
-      if (!open && !end) chunks = [];
+    if (open && !wasOpen) this.openCounts = !this.inStaleWindow();
+    if (this.appTurns && this.gate) return this.appTurn(chunks, open, loud, ms, barge);
+    if (loud && this.openCounts) this.heardMs += ms;
+    for (const chunk of chunks) this.sendAudio(chunk);
+  }
+
+  /**
+   * With app turns only the learner's own turns go to the tutor: a turn starts
+   * once the gate has let through a little real speech (with the half second
+   * before it) and ends once they have been quiet for a moment longer than
+   * the gate's own pause. Nothing else is sent, so noise, echo or a short
+   * pause to think can't start a turn, cut the tutor off, or hand it half an
+   * answer.
+   */
+  private appTurn(chunks: string[], open: boolean, loud: boolean, ms: number, barge: boolean) {
+    if (open && this.turn === 'idle') {
+      this.turn = 'pending';
+      this.turnLoudMs = 0;
+      this.turnQuietMs = 0;
+      this.turnBuffer = [];
+      this.turnCounts = this.openCounts;
+      // Talking over the tutor already took bargeMs of speech to open the gate.
+      this.turnBarge = barge;
+    } else if (open && this.turn === 'ending') {
+      // A pause inside the same answer: carry on with the same turn.
+      this.turn = 'live';
+      this.turnQuietMs = 0;
     }
-    if (start) this.send({ realtimeInput: { activityStart: {} } });
-    for (const chunk of chunks) this.send({ realtimeInput: { audio: { data: chunk, mimeType: `audio/pcm;rate=${MIC_RATE}` } } });
-    if (end) this.send({ realtimeInput: { activityEnd: {} } });
+    if (loud) this.turnLoudMs += ms;
+    let out = chunks;
+    if (this.turn === 'pending') {
+      if (!open) {
+        // A click or a breath: nothing goes to the tutor.
+        this.turn = 'idle';
+        this.turnBuffer = [];
+        this.learnerTalking = false;
+        return;
+      }
+      this.turnBuffer.push(...chunks);
+      this.learnerTalking = true;
+      if (this.turnLoudMs < TURN_MIN_MS && !this.turnBarge) return;
+      this.turn = 'live';
+      // The tutor stops at once, not when Google's "interrupted" gets back.
+      if (this.turnBarge) this.silenceTutor();
+      this.send({ realtimeInput: { activityStart: {} } });
+      if (this.turnCounts) this.heardMs += this.turnLoudMs;
+      out = this.turnBuffer;
+      this.turnBuffer = [];
+    } else if (this.turn === 'live') {
+      if (loud && this.turnCounts) this.heardMs += ms;
+      if (!open) {
+        this.turn = 'ending';
+        this.turnQuietMs = 0;
+      }
+    } else if (this.turn === 'ending') {
+      this.turnQuietMs += ms;
+    } else {
+      return;
+    }
+    this.learnerTalking = true;
+    for (const chunk of out) this.sendAudio(chunk);
+    const grace = this.turnLoudMs >= LONG_TURN_MS ? END_GRACE_LONG_MS : END_GRACE_MS;
+    if (this.turn === 'ending' && this.turnQuietMs >= grace) {
+      this.turn = 'idle';
+      this.learnerTalking = false;
+      this.send({ realtimeInput: { activityEnd: {} } });
+    }
+  }
+
+  /** Quiet speech made louder, so the tutor hears it as well as normal speech. */
+  private sendAudio(chunk: string) {
+    const data = this.gate ? amplify(chunk, boostDb(this.speechDb)) : chunk;
+    this.send({ realtimeInput: { audio: { data, mimeType: `audio/pcm;rate=${MIC_RATE}` } } });
+  }
+
+  private silenceTutor() {
+    this.options.audio.clear();
+    this.meter.clearSpeech(this.now());
+    this.speechUntil = Math.min(this.speechUntil, this.now());
+  }
+
+  private inStaleWindow(): boolean {
+    return this.staleSince !== null && this.now() - this.staleSince < STALE_MAX_MS;
   }
 
   /** True while the tutor's voice (or its echo) may still be on the microphone. */
@@ -377,14 +485,15 @@ export class LiveTutor {
       const audio = part?.inlineData?.data;
       if (typeof audio === 'string' && audio) {
         if (this.freshCard) {
-          // The tutor is starting on the next card: only what the learner says from here answers it.
-          // Unless they already finished a turn since the save: then the tutor had asked the card
-          // before saving the last one, and this is its verdict on their answer.
+          // Still the turn that saved the last card: the tutor is starting on the next one, so only
+          // what the learner says from here answers it. In a later turn, the tutor had asked the
+          // card before saving the last one, and this is its verdict on their answer.
           this.freshCard = false;
-          if (!this.turnSinceSave) {
+          if (this.inStaleWindow()) {
             this.heardMs = 0;
             this.heardWords = false;
           }
+          this.staleSince = null;
         }
         this.openTutorTurn();
         this.options.audio.play(audio);
@@ -411,7 +520,10 @@ export class LiveTutor {
       this.meter.clearSpeech(this.now());
       this.speechUntil = Math.min(this.speechUntil, this.now());
     }
-    if (content.turnComplete || content.interrupted) this.tutorTurnOpen = false;
+    if (content.turnComplete || content.interrupted) {
+      this.tutorTurnOpen = false;
+      this.staleSince = null;
+    }
     this.emit();
   }
 
@@ -454,7 +566,7 @@ export class LiveTutor {
     this.heardMs = 0;
     this.heardWords = false;
     this.freshCard = true;
-    this.turnSinceSave = false;
+    this.staleSince = this.now();
     const said = typeof args.said === 'string' ? args.said.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
     if (said) {
       // Show what the tutor understood rather than the raw transcript, which mishears more than the tutor does.

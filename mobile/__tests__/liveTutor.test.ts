@@ -1,9 +1,9 @@
 /** Live Talk-back: audio helpers and the Gemini Live conversation flow, with a fake socket and fake audio. */
 import { base64Length, pcmMs, utf8 } from '../src/features/pcm';
-import { cutOffNote, heardPart, liveAssessment, LiveAudio, LiveSocket, LiveTutor, NOT_ANSWERED, QUIET_LINE, QUIET_NUDGE_MS, spoken } from '../src/features/liveTutor';
+import { cutOffNote, heardPart, liveAssessment, LiveAudio, LiveSocket, LiveTutor, NOT_ANSWERED, QUIET_LINE, QUIET_NUDGE_MS, spoken, TURN_MIN_MS } from '../src/features/liveTutor';
 import type { Outcome, TalkCard } from '../src/features/talkback';
 import { startLive } from '../src/cloud/ai';
-import { decodeBase64, GATE, levelDb, silenceBase64, SpeechGate } from '../src/features/speechGate';
+import { amplify, boostDb, decodeBase64, encodeBase64, GATE, levelDb, silenceBase64, SpeechGate } from '../src/features/speechGate';
 
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: { supabaseUrl: 'https://proj.supabase.co/', supabasePublishableKey: 'sb_publishable_x' } } } }));
 
@@ -252,7 +252,7 @@ describe('live tutor conversation', () => {
     for (let i = 0; i < 40; i++) mic(tone(20, -60));
     expect(ws.sent.slice(from)).toEqual([]); // room noise: nothing goes to the tutor
     for (let i = 0; i < 30; i++) mic(tone(20, -20));
-    for (let i = 0; i < 80; i++) mic(tone(20, -60));
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
     const kinds = ws.sent.slice(from).map((m) => Object.keys(m.realtimeInput as object)[0]);
     expect(kinds[0]).toBe('activityStart');
     expect(kinds[kinds.length - 1]).toBe('activityEnd');
@@ -279,6 +279,78 @@ describe('live tutor conversation', () => {
     tutor2.stop();
   });
 
+  test('app turns: a pause to think does not hand the tutor half an answer', async () => {
+    const { ws, mic } = setup(10, new SpeechGate(), APP_SETUP);
+    ws.server({ setupComplete: {} });
+    await Promise.resolve();
+    const from = ws.sent.length;
+    const marks = () => ws.sent.slice(from).map((m) => Object.keys((m.realtimeInput as object) ?? {})[0]).filter((k) => k === 'activityStart' || k === 'activityEnd');
+    for (let i = 0; i < 40; i++) mic(tone(20, -60));
+    for (let i = 0; i < 30; i++) mic(tone(20, -20)); // "it's, um"
+    for (let i = 0; i < 85; i++) mic(tone(20, -60)); // 1.7 s to think: the gate closes, the turn doesn't end
+    expect(marks()).toEqual(['activityStart']);
+    for (let i = 0; i < 30; i++) mic(tone(20, -20)); // "Paris"
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
+    expect(marks()).toEqual(['activityStart', 'activityEnd']);
+  });
+
+  test('app turns: a click or a breath is never a turn, so the tutor gets nothing to judge', async () => {
+    const { ws, mic, rated } = setup(10, new SpeechGate(), APP_SETUP);
+    ws.server({ setupComplete: {} });
+    await Promise.resolve();
+    for (let i = 0; i < 40; i++) mic(tone(20, -60));
+    const from = ws.sent.length;
+    // Just long enough to open the gate, then nothing.
+    for (let i = 0; i < GATE.openMs / 20 + TURN_MIN_MS / 20 - 2; i++) mic(tone(20, -20));
+    for (let i = 0; i < 120; i++) mic(tone(20, -60));
+    expect(ws.sent.slice(from)).toEqual([]);
+    ws.server({ toolCall: { functionCalls: [{ id: '1', name: 'record_answer', args: { card: 'c1', result: 'right' } }] } });
+    expect(rated).toEqual([]);
+  });
+
+  test('app turns: "okay" said after a save, before the next question, is not its answer', async () => {
+    const { ws, mic, rated } = setup(10, new SpeechGate(), APP_SETUP);
+    ws.server({ setupComplete: {} });
+    await Promise.resolve();
+    for (let i = 0; i < 40; i++) mic(tone(20, -60));
+    for (let i = 0; i < 30; i++) mic(tone(20, -20)); // "Paris"
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
+    ws.server({ toolCall: { functionCalls: [{ id: '1', name: 'record_answer', args: { card: 'c1', result: 'right' } }] } });
+    expect(rated).toEqual([['a', 'right']]);
+    // The learner says "okay" (a whole turn) before the tutor asks the next card.
+    for (let i = 0; i < 40; i++) mic(tone(20, -20));
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
+    ws.server(audioMessage(1000)); // "What's 2 + 2?"
+    ws.server({ serverContent: { turnComplete: true } });
+    // The learner stays quiet and the tutor judges c2 from the old answer.
+    ws.server({ toolCall: { functionCalls: [{ id: '2', name: 'record_answer', args: { card: 'c2', result: 'right', said: 'Paris' } }] } });
+    expect(rated).toEqual([['a', 'right']]);
+  });
+
+  test('app turns: talking over the tutor stops its speech straight away', async () => {
+    const { ws, mic, audio, advance } = setup(10, new SpeechGate(), APP_SETUP);
+    ws.server({ setupComplete: {} });
+    await Promise.resolve();
+    for (let i = 0; i < 40; i++) mic(tone(20, -60));
+    for (let i = 0; i < 30; i++) ws.server(audioMessage(100)); // three seconds of tutor
+    advance(500);
+    const from = ws.sent.length;
+    for (let i = 0; i < 40; i++) mic(tone(20, -15));
+    expect(ws.sent.slice(from).some((m) => (m.realtimeInput as { activityStart?: object } | undefined)?.activityStart)).toBe(true);
+    expect(audio.cleared).toBe(1);
+  });
+
+  test('quiet speech is made louder before it goes to the tutor; normal speech is left alone', async () => {
+    const { ws, mic } = setup(10, new SpeechGate(), APP_SETUP);
+    ws.server({ setupComplete: {} });
+    await Promise.resolve();
+    for (let i = 0; i < 40; i++) mic(tone(20, -65));
+    for (let i = 0; i < 200; i++) mic(tone(20, -42));
+    const sent = ws.sent.map((m) => (m.realtimeInput as { audio?: { data: string } } | undefined)?.audio?.data).filter((d): d is string => !!d && !isSilence(d));
+    expect(levelDb(decodeBase64(sent[sent.length - 1]))).toBeGreaterThan(-34);
+    expect(amplify(tone(20, -20), boostDb(-20))).toBe(tone(20, -20));
+  });
+
   test('a quiet learner gets one nudge; older set-ups get none', async () => {
     const { ws, mic, advance } = setup(10, new SpeechGate(), APP_SETUP);
     const nudges = () => ws.sent.filter((m) => (m.clientContent as { turns?: { parts: { text: string }[] }[] } | undefined)?.turns?.[0].parts[0].text === QUIET_LINE);
@@ -294,7 +366,7 @@ describe('live tutor conversation', () => {
     advance(60000);
     expect(nudges().length).toBe(1);
     for (let i = 0; i < 30; i++) mic(tone(20, -20));
-    for (let i = 0; i < 80; i++) mic(tone(20, -60));
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
     advance(QUIET_NUDGE_MS + 2000);
     expect(nudges().length).toBe(2);
     const old = setup(10, new SpeechGate());
@@ -333,10 +405,12 @@ describe('live tutor conversation', () => {
     ws.server({ setupComplete: {} });
     await Promise.resolve();
     for (let i = 0; i < 30; i++) mic(tone(20, -20));
-    for (let i = 0; i < 80; i++) mic(tone(20, -60));
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
+    // The tutor asked c2 along with its verdict on c1, then saved c1 and ended its turn.
     ws.server({ toolCall: { functionCalls: [{ id: '1', name: 'record_answer', args: { card: 'c1', result: 'right' } }] } });
+    ws.server({ serverContent: { turnComplete: true } });
     for (let i = 0; i < 30; i++) mic(tone(20, -20));
-    for (let i = 0; i < 80; i++) mic(tone(20, -60));
+    for (let i = 0; i < 110; i++) mic(tone(20, -60));
     ws.server(audioMessage(1000)); // the verdict on c2
     ws.server({ toolCall: { functionCalls: [{ id: '2', name: 'record_answer', args: { card: 'c2', result: 'right' } }] } });
     expect(rated).toEqual([['a', 'right'], ['b', 'right']]);
@@ -489,6 +563,8 @@ const isSilence = (chunk: string) => decodeBase64(chunk).every((b) => b === 0);
 
 describe('speech gate', () => {
   test('base64 helpers', () => {
+    for (let n = 0; n < 9; n++) expect(encodeBase64(new Uint8Array(n).fill(200))).toBe(btoa(String.fromCharCode(...new Uint8Array(n).fill(200))));
+    expect(Array.from(decodeBase64(amplify(encodeBase64(new Uint8Array([0x00, 0x40, 0x00, 0xc0])), 12)))).toEqual([0xff, 0x7f, 0x00, 0x80]); // clipped, not wrapped
     for (let n = 0; n < 9; n++) expect(decodeBase64(silenceBase64(n))).toEqual(new Uint8Array(n));
     expect(Array.from(decodeBase64(btoa('\x01\x02\xff')))).toEqual([1, 2, 255]);
     expect(Math.round(levelDb(decodeBase64(tone(100, -20))))).toBe(-20);
