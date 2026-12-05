@@ -57,9 +57,10 @@ PLATE_COLOR = "#196b59"
 # frame. Its accent colour comes from this file at a fixed path in the package
 # (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
 # so pine here makes the Install button pine. AccentColor alone left the logo's
-# frame blue on Windows 11 (0.54.1), so the window uses the compact "flyout"
-# layout, which draws the logo without the accent square, and Icon puts a sharp
-# logo back on the right where the normal layout had it. It moves version and
+# frame blue on Windows 11 (0.54.1). The window keeps its normal layout and
+# Icon swaps in a big rounded logo of our own for the stretched package logo.
+# (The "flyout" layout dropped the accent square but pushed the logo against
+# the window's left edge.) It moves version and
 # capabilities behind a link, which is fine for a store-signed app.
 INSTALLER_LOGO = "Images/AppInstallerLogo.png"
 INSTALLER_LOGO_SIZE = 256
@@ -69,8 +70,7 @@ APP_INSTALLER_DATA = """<?xml version="1.0" encoding="utf-8"?>
                 xmlns:ux2="http://schemas.microsoft.com/msix/appinstallerux/2"
                 IgnorableNamespaces="ux ux2" Version="1.0.0">
   <UX AccentColor="{plate}">
-    <Icon HorizontalAlignment="right" Logo="{logo}" />
-    <AppInformation Mode="flyout" />
+    <Icon Logo="{logo}" />
   </UX>
 </AppInstallerUX>
 """
