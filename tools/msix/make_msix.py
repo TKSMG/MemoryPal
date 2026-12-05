@@ -58,14 +58,18 @@ PLATE_COLOR = "#196b59"
 # (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
 # so pine here makes the Install button pine. AccentColor alone left the logo's
 # frame blue on Windows 11 (0.54.1), so the window uses the compact "flyout"
-# layout, which draws the logo without the accent square. It moves version and
+# layout, which draws the logo without the accent square, and Icon puts a sharp
+# logo back on the right where the normal layout had it. It moves version and
 # capabilities behind a link, which is fine for a store-signed app.
+INSTALLER_LOGO = "Images/AppInstallerLogo.png"
+INSTALLER_LOGO_SIZE = 256
 APP_INSTALLER_DATA = """<?xml version="1.0" encoding="utf-8"?>
 <AppInstallerUX xmlns="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux2="http://schemas.microsoft.com/msix/appinstallerux/2"
                 IgnorableNamespaces="ux ux2" Version="1.0.0">
   <UX AccentColor="{plate}">
+    <Icon HorizontalAlignment="right" Logo="{logo}" />
     <AppInformation Mode="flyout" />
   </UX>
 </AppInstallerUX>
@@ -151,6 +155,11 @@ def logo(width, height, share, master):
     return canvas
 
 
+def master_image():
+    rows = icon.render_icon_pixels(1024, scale=1)
+    return Image.frombytes("RGBA", (1024, 1024), bytes(value for row in rows for pixel in row for value in pixel))
+
+
 def write_assets(folder):
     """Every scale and target size Windows asks for, so it never stretches a small image.
 
@@ -158,8 +167,7 @@ def write_assets(folder):
     work through resources.pri, which make_pri() builds from this folder.
     """
     folder.mkdir(parents=True, exist_ok=True)
-    rows = icon.render_icon_pixels(1024, scale=1)
-    master = Image.frombytes("RGBA", (1024, 1024), bytes(value for row in rows for pixel in row for value in pixel))
+    master = master_image()
     for name, width, height, share in LOGOS:
         for scale in SCALES:
             logo(round(width * scale / 100), round(height * scale / 100), share, master).save(folder / f"{name}.scale-{scale}.png")
@@ -215,7 +223,16 @@ def main(app_dir, out_path):
         write_assets(layout / "Assets")
         data = layout / "Msix.AppInstaller.Data"
         data.mkdir()
-        (data / "MSIXAppInstallerData.xml").write_text(APP_INSTALLER_DATA.format(plate=PLATE_COLOR), encoding="utf-8")
+        # A big copy of the rounded logo for App Installer, which otherwise
+        # stretches the 50px StoreLogo and blurs it. The docs don't say whether
+        # Icon/@Logo is relative to the package root or to this folder, so the
+        # same path works from both.
+        big = tile_image(INSTALLER_LOGO_SIZE, master_image())
+        for base in (layout, data):
+            (base / "Images").mkdir(exist_ok=True)
+            big.save(base / INSTALLER_LOGO)
+        (data / "MSIXAppInstallerData.xml").write_text(
+            APP_INSTALLER_DATA.format(plate=PLATE_COLOR, logo=INSTALLER_LOGO.replace("/", "\\")), encoding="utf-8")
         (layout / "AppxManifest.xml").write_text(MANIFEST.format(
             name=escape(os.environ.get("MSIX_IDENTITY_NAME") or "MemoryPal.MemoryPal"),
             publisher=escape(os.environ.get("MSIX_PUBLISHER") or "CN=MemoryPal"),
