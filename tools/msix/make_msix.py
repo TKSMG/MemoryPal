@@ -58,7 +58,7 @@ PLATE_COLOR = "#196b59"
 # (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
 # so pine here makes the Install button pine. AccentColor alone left the logo's
 # frame blue on Windows 11 (0.54.1). The window keeps its normal layout and
-# Icon swaps in a big rounded logo of our own for the stretched package logo.
+# Icon swaps in a big full-bleed logo of our own for the stretched package logo.
 # (The "flyout" layout dropped the accent square but pushed the logo against
 # the window's left edge.) It moves version and
 # capabilities behind a link, which is fine for a store-signed app.
@@ -223,11 +223,13 @@ def main(app_dir, out_path):
         write_assets(layout / "Assets")
         data = layout / "Msix.AppInstaller.Data"
         data.mkdir()
-        # A big copy of the rounded logo for App Installer, which otherwise
-        # stretches the 50px StoreLogo and blurs it. The docs don't say whether
+        # A big full-bleed logo for App Installer, which otherwise stretches the
+        # 50px StoreLogo and blurs it. Full-bleed, because the normal layout
+        # still draws its accent square behind the logo and rounded corners
+        # would let the blue show. The docs don't say whether
         # Icon/@Logo is relative to the package root or to this folder, so the
         # same path works from both.
-        big = tile_image(INSTALLER_LOGO_SIZE, master_image())
+        big = logo(INSTALLER_LOGO_SIZE, INSTALLER_LOGO_SIZE, None, master_image())
         for base in (layout, data):
             (base / "Images").mkdir(exist_ok=True)
             big.save(base / INSTALLER_LOGO)
