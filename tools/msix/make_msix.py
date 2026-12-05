@@ -185,6 +185,13 @@ def make_pri(sdk_tool, layout):
         config.write_text(re.sub(r"\s*<packaging>.*?</packaging>", "", text, flags=re.S), encoding="utf-8")
         subprocess.run([makepri, "new", "/pr", str(project), "/cf", str(config), "/mn", str(project / "AppxManifest.xml"),
                         "/of", str(layout / "resources.pri"), "/o"], check=True)
+        # Print what the index holds for the taskbar logo, so a build log shows
+        # whether the targetsize/unplated files were picked up.
+        dump = Path(temp) / "dump.xml"
+        subprocess.run([makepri, "dump", "/if", str(layout / "resources.pri"), "/of", str(dump), "/dt", "detailed", "/o"], check=True)
+        text = dump.read_text(encoding="utf-8", errors="replace")
+        start = text.find('name="Square44x44Logo.png"')
+        print(text[max(0, start - 200):start + 12000] if start >= 0 else "resources.pri has no Square44x44Logo.png entry")
 
 
 def find_makeappx():
