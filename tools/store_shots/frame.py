@@ -29,6 +29,7 @@ CAPTIONS = {
     "04-progress": "Watch your streak\nand progress grow",
     "05-set": "Each set keeps its notes\nand plans for the exam",
     "06-create": "Make cards in seconds,\nor with AI",
+    "07-train": "Brain training: puzzles\nto keep your memory sharp",
 }
 
 PINE_TOP, PINE_BOTTOM = (20, 107, 90), (13, 74, 62)

@@ -103,6 +103,7 @@ const SHOTS = [
   ['04-progress', '/progress', async (p) => {}],
   ['05-set', '/deck/Biology', async (p) => {}],
   ['06-create', '/create', async (p) => {}],
+  ['07-train', '/practice', async (p) => {}],
 ];
 
 (async () => {
