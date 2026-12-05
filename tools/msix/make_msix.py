@@ -28,10 +28,11 @@ sys.path.insert(0, str(ROOT / "latest_app"))
 
 from memorypal import icon  # noqa: E402
 
-# Two kinds of logo. The tiles (Start tiles, the Store's package logo, App
-# Installer) are full-bleed: the pine tile runs to every edge, so no plate
-# colour shows around them. The small app-list/taskbar icons (Square44x44Logo)
-# are the rounded tile on a transparent background, like the .exe icon.
+# Two kinds of logo. Start tiles are full-bleed: the pine tile runs to every
+# edge, so no plate colour shows around them. The package logo (StoreLogo,
+# which App Installer shows) and the app-list/taskbar icons (Square44x44Logo)
+# are the rounded tile on a transparent background, like the .exe icon; App
+# Installer's flyout layout draws it without a plate.
 # BackgroundColor stays "transparent": a solid colour there made Windows plate
 # the taskbar icon, drawing it as a soft pine square instead of the crisp
 # rounded tile the non-MSIX install shows. (mobile/assets/icon.png is a full-bleed
@@ -40,7 +41,7 @@ SCALES = (100, 125, 150, 200, 400)
 TARGET_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
 # (name, width, height, tile share of the short side); share None = full-bleed.
 LOGOS = (
-    ("StoreLogo", 50, 50, None),
+    ("StoreLogo", 50, 50, 1.0),
     ("Square44x44Logo", 44, 44, 0.92),
     ("Square150x150Logo", 150, 150, None),
     ("Square310x310Logo", 310, 310, None),
