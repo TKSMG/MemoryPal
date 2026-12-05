@@ -1,6 +1,6 @@
 APP_NAME = "MemoryPal"
 # Shown in Settings; bumped with pyproject.toml at each release (test_version checks they match).
-APP_VERSION = "0.54.1"
+APP_VERSION = "0.54.2"
 APP_AUTHOR = "MemoryPal"
 DEFAULT_PROFILE = "Default"
 

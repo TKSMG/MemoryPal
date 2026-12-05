@@ -55,13 +55,18 @@ PLATE_COLOR = "#196b59"
 # manifest's BackgroundColor says, so a full-bleed logo still sat on a blue
 # frame. Its accent colour comes from this file at a fixed path in the package
 # (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
-# so pine here makes the frame match the logo (and the Install button pine).
+# so pine here makes the Install button pine. AccentColor alone left the logo's
+# frame blue on Windows 11 (0.54.1), so the window uses the compact "flyout"
+# layout, which draws the logo without the accent square. It moves version and
+# capabilities behind a link, which is fine for a store-signed app.
 APP_INSTALLER_DATA = """<?xml version="1.0" encoding="utf-8"?>
 <AppInstallerUX xmlns="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux2="http://schemas.microsoft.com/msix/appinstallerux/2"
                 IgnorableNamespaces="ux ux2" Version="1.0.0">
-  <UX AccentColor="{plate}" />
+  <UX AccentColor="{plate}">
+    <AppInformation Mode="flyout" />
+  </UX>
 </AppInstallerUX>
 """
 
