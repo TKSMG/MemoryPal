@@ -60,9 +60,9 @@ It runs these steps in order and stops at the first failure:
 Before a new tester round, bump the version in four places so testers and Windows can tell builds apart:
 
 ```text
-pyproject.toml                  version = "0.54.2"
-latest_app\memorypal\constants.py  APP_VERSION = "0.54.2"
-installer\inno\MemoryPal.iss    #define MyAppVersion "0.54.2"
+pyproject.toml                  version = "0.54.3"
+latest_app\memorypal\constants.py  APP_VERSION = "0.54.3"
+installer\inno\MemoryPal.iss    #define MyAppVersion "0.54.3"
 build_nuitka_windows.cmd        --product-version / --file-version
 ```
 
