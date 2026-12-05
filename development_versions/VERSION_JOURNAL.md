@@ -566,3 +566,5 @@ The app is now clearly two halves. Study is for learning your own material: revi
 Versions v109 and v110 are packaged as release 0.54.0.
 
 Release 0.54.1 is a Windows-only update: the installer window shows the logo on pine instead of the Windows accent blue.
+
+Release 0.54.2 is another Windows-only update: the installer window uses its compact layout so the logo no longer sits on a blue square.
