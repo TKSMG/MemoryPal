@@ -7,7 +7,9 @@ from functools import lru_cache
 from pathlib import Path
 
 
-ICON_SIZES = (16, 32, 48, 64, 128, 256)
+# Every size Windows asks a window icon for at 100-200% display scaling (taskbar,
+# title bar, Alt+Tab, Start), so it never shrinks a bigger one and blurs it.
+ICON_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
 
 
 def clamp_color(value):

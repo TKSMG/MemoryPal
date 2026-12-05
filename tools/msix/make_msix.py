@@ -28,26 +28,27 @@ sys.path.insert(0, str(ROOT / "latest_app"))
 
 from memorypal import icon  # noqa: E402
 
-# Two kinds of logo. The tiles Windows puts on a plate (the App Installer
-# window, Start tiles, the Store's package logo) are full-bleed: the pine tile
-# runs to every edge and the plate behind them is the same pine, so the logo
-# fills its box instead of floating on the Windows accent colour (the blue
-# square App Installer showed). The small app-list/taskbar icons
-# (Square44x44Logo) stay the rounded tile on a transparent background, because
-# Windows 11 draws those unplated. (mobile/assets/icon.png is a full-bleed
+# Two kinds of logo. Start tiles are full-bleed: the pine tile runs to every
+# edge, so no plate colour shows around them. The package logo (StoreLogo,
+# which App Installer shows) and the app-list/taskbar icons (Square44x44Logo)
+# are the rounded tile on a transparent background, like the .exe icon; App
+# Installer's flyout layout draws it without a plate.
+# BackgroundColor stays "transparent": a solid colour there made Windows plate
+# the taskbar icon, drawing it as a soft pine square instead of the crisp
+# rounded tile the non-MSIX install shows. (mobile/assets/icon.png is a full-bleed
 # square because iOS rounds it itself.)
 SCALES = (100, 125, 150, 200, 400)
 TARGET_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
 # (name, width, height, tile share of the short side); share None = full-bleed.
 LOGOS = (
-    ("StoreLogo", 50, 50, None),
+    ("StoreLogo", 50, 50, 1.0),
     ("Square44x44Logo", 44, 44, 0.92),
     ("Square150x150Logo", 150, 150, None),
     ("Square310x310Logo", 310, 310, None),
     ("Wide310x150Logo", 310, 150, None),
 )
 # Middle of the tile's top-to-bottom shade (icon.LOGO_COLORS top/bottom), for
-# any part of a plate Windows paints itself.
+# App Installer's accent colour.
 PLATE_COLOR = "#196b59"
 
 # App Installer (the window that opens when you double-click the .msix) draws
@@ -55,13 +56,18 @@ PLATE_COLOR = "#196b59"
 # manifest's BackgroundColor says, so a full-bleed logo still sat on a blue
 # frame. Its accent colour comes from this file at a fixed path in the package
 # (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
-# so pine here makes the frame match the logo (and the Install button pine).
+# so pine here makes the Install button pine. AccentColor alone left the logo's
+# frame blue on Windows 11 (0.54.1), so the window uses the compact "flyout"
+# layout, which draws the logo without the accent square. It moves version and
+# capabilities behind a link, which is fine for a store-signed app.
 APP_INSTALLER_DATA = """<?xml version="1.0" encoding="utf-8"?>
 <AppInstallerUX xmlns="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux="http://schemas.microsoft.com/msix/appinstallerux"
                 xmlns:ux2="http://schemas.microsoft.com/msix/appinstallerux/2"
                 IgnorableNamespaces="ux ux2" Version="1.0.0">
-  <UX AccentColor="{plate}" />
+  <UX AccentColor="{plate}">
+    <AppInformation Mode="flyout" />
+  </UX>
 </AppInstallerUX>
 """
 
@@ -85,7 +91,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   <Applications>
     <Application Id="MemoryPal" Executable="MemoryPal.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="MemoryPal" Description="Flashcards, memory practice and study plans."
-                          BackgroundColor="{plate}"
+                          BackgroundColor="transparent"
                           Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" Square310x310Logo="Assets\\Square310x310Logo.png" />
       </uap:VisualElements>
@@ -180,6 +186,13 @@ def make_pri(sdk_tool, layout):
         config.write_text(re.sub(r"\s*<packaging>.*?</packaging>", "", text, flags=re.S), encoding="utf-8")
         subprocess.run([makepri, "new", "/pr", str(project), "/cf", str(config), "/mn", str(project / "AppxManifest.xml"),
                         "/of", str(layout / "resources.pri"), "/o"], check=True)
+        # Print what the index holds for the taskbar logo, so a build log shows
+        # whether the targetsize/unplated files were picked up.
+        dump = Path(temp) / "dump.xml"
+        subprocess.run([makepri, "dump", "/if", str(layout / "resources.pri"), "/of", str(dump), "/dt", "detailed", "/o"], check=True)
+        text = dump.read_text(encoding="utf-8", errors="replace")
+        start = text.find('name="Square44x44Logo.png"')
+        print(text[max(0, start - 200):start + 12000] if start >= 0 else "resources.pri has no Square44x44Logo.png entry")
 
 
 def find_makeappx():
