@@ -28,13 +28,13 @@ sys.path.insert(0, str(ROOT / "latest_app"))
 
 from memorypal import icon  # noqa: E402
 
-# Two kinds of logo. The tiles Windows puts on a plate (the App Installer
-# window, Start tiles, the Store's package logo) are full-bleed: the pine tile
-# runs to every edge and the plate behind them is the same pine, so the logo
-# fills its box instead of floating on the Windows accent colour (the blue
-# square App Installer showed). The small app-list/taskbar icons
-# (Square44x44Logo) stay the rounded tile on a transparent background, because
-# Windows 11 draws those unplated. (mobile/assets/icon.png is a full-bleed
+# Two kinds of logo. The tiles (Start tiles, the Store's package logo, App
+# Installer) are full-bleed: the pine tile runs to every edge, so no plate
+# colour shows around them. The small app-list/taskbar icons (Square44x44Logo)
+# are the rounded tile on a transparent background, like the .exe icon.
+# BackgroundColor stays "transparent": a solid colour there made Windows plate
+# the taskbar icon, drawing it as a soft pine square instead of the crisp
+# rounded tile the non-MSIX install shows. (mobile/assets/icon.png is a full-bleed
 # square because iOS rounds it itself.)
 SCALES = (100, 125, 150, 200, 400)
 TARGET_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)
@@ -47,7 +47,7 @@ LOGOS = (
     ("Wide310x150Logo", 310, 150, None),
 )
 # Middle of the tile's top-to-bottom shade (icon.LOGO_COLORS top/bottom), for
-# any part of a plate Windows paints itself.
+# App Installer's accent colour.
 PLATE_COLOR = "#196b59"
 
 # App Installer (the window that opens when you double-click the .msix) draws
@@ -90,7 +90,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   <Applications>
     <Application Id="MemoryPal" Executable="MemoryPal.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="MemoryPal" Description="Flashcards, memory practice and study plans."
-                          BackgroundColor="{plate}"
+                          BackgroundColor="transparent"
                           Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" Square310x310Logo="Assets\\Square310x310Logo.png" />
       </uap:VisualElements>
