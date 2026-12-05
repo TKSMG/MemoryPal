@@ -50,6 +50,21 @@ LOGOS = (
 # any part of a plate Windows paints itself.
 PLATE_COLOR = "#196b59"
 
+# App Installer (the window that opens when you double-click the .msix) draws
+# the package logo on its own square in the Windows accent colour, whatever the
+# manifest's BackgroundColor says, so a full-bleed logo still sat on a blue
+# frame. Its accent colour comes from this file at a fixed path in the package
+# (learn.microsoft.com/windows/msix/app-installer/how-to-create-custom-app-installer-ux),
+# so pine here makes the frame match the logo (and the Install button pine).
+APP_INSTALLER_DATA = """<?xml version="1.0" encoding="utf-8"?>
+<AppInstallerUX xmlns="http://schemas.microsoft.com/msix/appinstallerux"
+                xmlns:ux="http://schemas.microsoft.com/msix/appinstallerux"
+                xmlns:ux2="http://schemas.microsoft.com/msix/appinstallerux/2"
+                IgnorableNamespaces="ux ux2" Version="1.0.0">
+  <UX AccentColor="{plate}" />
+</AppInstallerUX>
+"""
+
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -185,6 +200,9 @@ def main(app_dir, out_path):
         layout = Path(temp) / "layout"
         shutil.copytree(app_dir, layout)
         write_assets(layout / "Assets")
+        data = layout / "Msix.AppInstaller.Data"
+        data.mkdir()
+        (data / "MSIXAppInstallerData.xml").write_text(APP_INSTALLER_DATA.format(plate=PLATE_COLOR), encoding="utf-8")
         (layout / "AppxManifest.xml").write_text(MANIFEST.format(
             name=escape(os.environ.get("MSIX_IDENTITY_NAME") or "MemoryPal.MemoryPal"),
             publisher=escape(os.environ.get("MSIX_PUBLISHER") or "CN=MemoryPal"),

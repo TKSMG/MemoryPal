@@ -14,7 +14,10 @@ class VersionTests(unittest.TestCase):
         phone = json.loads((ROOT / "mobile" / "app.json").read_text(encoding="utf-8"))["expo"]["version"]
         inno = re.search(r'#define MyAppVersion "([^"]+)"', (ROOT / "installer" / "inno" / "MemoryPal.iss").read_text(encoding="utf-8")).group(1)
         self.assertEqual(APP_VERSION, pyproject)
-        self.assertEqual(APP_VERSION, phone)
+        # A desktop-only patch (0.54.1 for a Windows fix) can run ahead of the
+        # phone, whose build is already with the stores; major.minor must match.
+        self.assertEqual(APP_VERSION.split(".")[:2], phone.split(".")[:2])
+        self.assertGreaterEqual([int(n) for n in APP_VERSION.split(".")], [int(n) for n in phone.split(".")])
         self.assertEqual(APP_VERSION, inno)
 
 
