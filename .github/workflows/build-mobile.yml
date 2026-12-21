@@ -64,8 +64,19 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
           ./gradlew bundleRelease --no-daemon
+          # Gradle already signed the bundle with the debug key, and jarsigner only
+          # adds to that. Google Play refuses a bundle with two signatures, so the
+          # debug one comes off first.
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          zip -q -d "$AAB" 'META-INF/MANIFEST.MF' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' || [ $? -eq 12 ]
           jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -keypass "$ANDROID_KEY_PASSWORD" app/build/outputs/bundle/release/app-release.aab "$ANDROID_KEY_ALIAS"
+            -keypass "$ANDROID_KEY_PASSWORD" "$AAB" "$ANDROID_KEY_ALIAS"
+          SIGNATURES="$(unzip -Z1 "$AAB" | grep -cE '^META-INF/[^/]+\.(RSA|DSA|EC)$')"
+          if [ "$SIGNATURES" != 1 ]; then
+            echo "::error::The Play Store bundle has $SIGNATURES signatures; Google Play accepts exactly 1."
+            exit 1
+          fi
+          jarsigner -verify "$AAB" | grep -q '^jar verified'
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/upload.jks" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --ks-key-alias "$ANDROID_KEY_ALIAS" --key-pass env:ANDROID_KEY_PASSWORD \
