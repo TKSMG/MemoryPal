@@ -23,14 +23,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Use main's app
         if: matrix.app == 'main'
         shell: bash
         run: git checkout origin/main -- latest_app
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install app packages
@@ -44,7 +44,7 @@ jobs:
           cat guides.txt
           python -c "import sys; t=open('guides.txt').read()[-3900:]; print('::notice title=Layout guides ${{ matrix.app }}::' + t.replace('%','%25').replace('\r','').replace('\n','%0A'))"
           exit 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: layout-guides-${{ matrix.app }}
           path: |
